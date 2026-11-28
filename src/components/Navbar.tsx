@@ -1,22 +1,27 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Menu, X } from 'lucide-react';
+import { useLanguage } from '../context/LanguageContext';
 import { useProperty } from '../context/PropertyContext';
-import { DEFAULT_SITE_CONTENT } from '../data/defaults';
+import { getBuildingDisplayFields, getLocalizedSiteContent } from '../data/translations';
 import { isSafePublicUrl } from '../utils/formatters';
+import { LanguageSwitcher } from './IndianArchitectureMotif';
 
 export default function Navbar() {
   const { building } = useProperty();
+  const { lang } = useLanguage();
   const [open, setOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
 
-  const content = { ...DEFAULT_SITE_CONTENT, ...(building.siteContent || {}) };
+  const content = getLocalizedSiteContent(building, lang);
+  const bDisplay = getBuildingDisplayFields(building, lang);
+
   const navLinks = [
-    { label: content.navAboutLabel || 'About', href: '#about', isRoute: false },
-    { label: content.navFlatsLabel || 'Flats', href: '#flats', isRoute: false },
-    { label: content.navGalleryLabel || 'Gallery', href: '#gallery', isRoute: false },
-    { label: content.navLocationLabel || 'Location', href: '#location', isRoute: false },
-    { label: content.navAdminLogLabel || 'Admin Log', href: '/admin-log', isRoute: true }
+    { label: content.navAboutLabel, href: '#about', isRoute: false },
+    { label: content.navFlatsLabel, href: '#flats', isRoute: false },
+    { label: content.navGalleryLabel, href: '#gallery', isRoute: false },
+    { label: content.navLocationLabel, href: '#location', isRoute: false },
+    { label: content.navAdminLogLabel, href: '/admin-log', isRoute: true }
   ];
 
   useEffect(() => {
@@ -65,11 +70,11 @@ export default function Navbar() {
           {building.brandLogoUrl && isSafePublicUrl(building.brandLogoUrl) && (
             <img
               src={building.brandLogoUrl}
-              alt={`${building.buildingName} logo`}
+              alt={`${bDisplay.buildingName} logo`}
               className="w-8 h-8 rounded-lg object-cover border border-white/20 shrink-0"
             />
           )}
-          <span>{building.buildingName}</span>
+          <span>{bDisplay.buildingName}</span>
         </a>
 
         {/* Zone 2: 5 concise single-line text links */}
@@ -110,7 +115,7 @@ export default function Navbar() {
             style={{ backgroundColor: 'var(--brand-accent, #B68D40)' }}
             className="px-5 py-2 rounded-lg hover:opacity-90 text-white text-sm font-medium whitespace-nowrap shrink-0 transition-opacity"
           >
-            {content.navCtaLabel || 'Schedule Visit'}
+            {content.navCtaLabel}
           </a>
         </div>
 
@@ -129,7 +134,14 @@ export default function Navbar() {
 
       {/* Mobile Menu Drawer */}
       {open && (
-        <div className="md:hidden bg-[#FAF9F6] border-b border-[#E4DDD3] px-4 py-4 space-y-1 shadow-lg">
+        <div className="md:hidden bg-[#FAF9F6] border-b border-[#E4DDD3] px-4 py-4 space-y-2 shadow-lg">
+          <div className="pb-2 border-b border-[#E4DDD3]/70 flex items-center justify-between">
+            <span className="text-xs font-medium text-[#4F524F]">
+              {lang === 'hi' ? 'भाषा चुनें' : 'Language'}
+            </span>
+            <LanguageSwitcher tone="light" />
+          </div>
+
           {navLinks.map((link) =>
             link.isRoute ? (
               <Link
@@ -158,7 +170,7 @@ export default function Navbar() {
               style={{ backgroundColor: 'var(--brand-accent, #B68D40)' }}
               className="block w-full text-center py-3 px-4 rounded-lg text-white text-sm font-medium"
             >
-              {content.navCtaLabel || 'Schedule Visit'}
+              {content.navCtaLabel}
             </a>
           </div>
         </div>

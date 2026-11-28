@@ -1,12 +1,17 @@
 import React, { useState } from 'react';
 import { ChevronDown } from 'lucide-react';
+import { useLanguage } from '../context/LanguageContext';
 import { useProperty } from '../context/PropertyContext';
-import { DEFAULT_FAQS, DEFAULT_SITE_CONTENT } from '../data/defaults';
+import { DEFAULT_FAQS } from '../data/defaults';
+import { getLocalizedSiteContent, translateFaq } from '../data/translations';
+import { IndianLotusCrest } from './IndianArchitectureMotif';
 
 export default function FaqSection() {
   const { building } = useProperty();
-  const content = { ...DEFAULT_SITE_CONTENT, ...(building.siteContent || {}) };
-  const faqs = building.faqs && building.faqs.length > 0 ? building.faqs : DEFAULT_FAQS;
+  const { lang } = useLanguage();
+  const content = getLocalizedSiteContent(building, lang);
+  const rawFaqs = building.faqs && building.faqs.length > 0 ? building.faqs : DEFAULT_FAQS;
+  const faqs = rawFaqs.map((item) => translateFaq(item, lang));
   const [openIdx, setOpenIdx] = useState<number | null>(0);
 
   if (faqs.length === 0) return null;
@@ -15,6 +20,7 @@ export default function FaqSection() {
     <section id="faq" className="py-20 sm:py-24 bg-white border-b border-[#E4DDD3]">
       <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="text-center max-w-2xl mx-auto mb-12">
+          <IndianLotusCrest className="mb-5" />
           <p className="text-sm font-medium text-[#936F2D]">{content.faqEyebrow}</p>
           <h2 className="font-serif text-3xl sm:text-5xl text-[#1C1E1C] mt-1.5 text-balance">
             {content.faqHeading}

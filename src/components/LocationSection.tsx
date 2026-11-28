@@ -1,12 +1,21 @@
 import React from 'react';
 import { ExternalLink, MapPin, Navigation } from 'lucide-react';
+import { useLanguage } from '../context/LanguageContext';
 import { useProperty } from '../context/PropertyContext';
-import { DEFAULT_SITE_CONTENT } from '../data/defaults';
+import {
+  getBuildingDisplayFields,
+  getLocalizedSiteContent,
+  translateNearby
+} from '../data/translations';
 import { isSafeEmbedUrl, isSafeExternalMapUrl } from '../utils/formatters';
 
 export default function LocationSection() {
   const { building } = useProperty();
-  const content = { ...DEFAULT_SITE_CONTENT, ...(building.siteContent || {}) };
+  const { lang } = useLanguage();
+  const content = getLocalizedSiteContent(building, lang);
+  const bDisplay = getBuildingDisplayFields(building, lang);
+  const localizedNearby = (building.nearbyPlaces || []).map((p) => translateNearby(p, lang));
+
   const safeMapUrl = isSafeEmbedUrl(building.mapEmbedUrl)
     ? building.mapEmbedUrl
     : 'https://www.google.com/maps?q=OCTA+APARTMENT,+Bypass+Road,+Simraha,+Saharsa+852202&output=embed';
@@ -26,7 +35,7 @@ export default function LocationSection() {
               </h2>
               <div className="flex items-start gap-3 text-[#4F524F] mt-4">
                 <MapPin className="w-5 h-5 text-[#B68D40] shrink-0 mt-0.5" />
-                <p className="text-sm sm:text-base leading-relaxed">{building.fullAddress}</p>
+                <p className="text-sm sm:text-base leading-relaxed">{bDisplay.fullAddress}</p>
               </div>
 
               {safeShareUrl && (
@@ -45,7 +54,7 @@ export default function LocationSection() {
             </div>
 
             <div className="divide-y divide-[#E4DDD3] border-t border-b border-[#E4DDD3]">
-              {(building.nearbyPlaces || []).map((item, idx) => (
+              {localizedNearby.map((item, idx) => (
                 <div key={idx} className="py-4 flex items-start gap-3">
                   <Navigation className="w-4 h-4 text-[#B68D40] shrink-0 mt-1" />
                   <div>
@@ -62,7 +71,7 @@ export default function LocationSection() {
           <div className="lg:col-span-7">
             <div className="rounded-2xl overflow-hidden border border-[#E4DDD3] bg-white h-[380px] sm:h-full min-h-[400px]">
               <iframe
-                title="OCTA APARTMENT Location Map"
+                title={`${bDisplay.buildingName} Location Map`}
                 src={safeMapUrl}
                 className="w-full h-full border-0"
                 loading="lazy"

@@ -1,15 +1,26 @@
 import React from 'react';
 import { Download, ExternalLink, FileText, Film, Music, File as FileIcon } from 'lucide-react';
+import { useLanguage } from '../context/LanguageContext';
 import { useProperty } from '../context/PropertyContext';
-import { DEFAULT_SITE_CONTENT } from '../data/defaults';
+import { getLocalizedSiteContent } from '../data/translations';
 import { formatFileSize, isSafePublicUrl } from '../utils/formatters';
 import SafeImage from './SafeImage';
 
 export default function PublicUploadsSection() {
   const { building, publicUploads } = useProperty();
-  const content = { ...DEFAULT_SITE_CONTENT, ...(building.siteContent || {}) };
+  const { lang } = useLanguage();
+  const content = getLocalizedSiteContent(building, lang);
 
   if (publicUploads.length === 0) return null;
+
+  const translateMediaKind = (kind: string) => {
+    if (lang === 'en') return kind;
+    if (kind === 'image') return 'फ़ोटो';
+    if (kind === 'video') return 'वीडियो';
+    if (kind === 'audio') return 'ऑडियो';
+    if (kind === 'document') return 'दस्तावेज़';
+    return 'फ़ाइल';
+  };
 
   return (
     <section id="downloads" className="py-20 sm:py-24 bg-[#FAF9F6] border-b border-[#E4DDD3]">
@@ -68,7 +79,7 @@ export default function PublicUploadsSection() {
                     <div className="flex items-center justify-between gap-2 text-xs text-[#936F2D] font-medium">
                       <span className="inline-flex items-center gap-1 capitalize">
                         {item.mediaKind === 'video' && <Film className="w-3.5 h-3.5" />}
-                        <span>{item.mediaKind}</span>
+                        <span>{translateMediaKind(item.mediaKind)}</span>
                       </span>
                       <span className="text-[#4F524F] tabular-nums">
                         {formatFileSize(item.sizeBytes)}
@@ -102,12 +113,16 @@ export default function PublicUploadsSection() {
                     {item.mediaKind === 'document' || item.mediaKind === 'other' ? (
                       <>
                         <Download className="w-3.5 h-3.5" />
-                        <span>Download {item.fileName.split('.').pop()?.toUpperCase() || 'File'}</span>
+                        <span>
+                          {lang === 'hi'
+                            ? `डाउनलोड करें (${item.fileName.split('.').pop()?.toUpperCase() || 'फ़ाइल'})`
+                            : `Download ${item.fileName.split('.').pop()?.toUpperCase() || 'File'}`}
+                        </span>
                       </>
                     ) : (
                       <>
                         <ExternalLink className="w-3.5 h-3.5" />
-                        <span>Open Media</span>
+                        <span>{lang === 'hi' ? 'मीडिया खोलें' : 'Open Media'}</span>
                       </>
                     )}
                   </a>

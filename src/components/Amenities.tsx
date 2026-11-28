@@ -9,8 +9,9 @@ import {
   ShoppingBag,
   CheckCircle2
 } from 'lucide-react';
+import { useLanguage } from '../context/LanguageContext';
 import { useProperty } from '../context/PropertyContext';
-import { DEFAULT_SITE_CONTENT } from '../data/defaults';
+import { getLocalizedSiteContent, translateAmenity } from '../data/translations';
 
 const ICON_MAP: Record<string, React.ComponentType<{ className?: string }>> = {
   water: Droplets,
@@ -24,10 +25,11 @@ const ICON_MAP: Record<string, React.ComponentType<{ className?: string }>> = {
 
 export default function Amenities() {
   const { building } = useProperty();
-  const content = { ...DEFAULT_SITE_CONTENT, ...(building.siteContent || {}) };
-  const activeAmenities = (building.amenities || []).filter(
-    (item) => item.enabled && item.key !== 'security'
-  );
+  const { lang } = useLanguage();
+  const content = getLocalizedSiteContent(building, lang);
+  const activeAmenities = (building.amenities || [])
+    .filter((item) => item.enabled && item.key !== 'security')
+    .map((item) => translateAmenity(item, lang));
 
   if (activeAmenities.length === 0) return null;
 

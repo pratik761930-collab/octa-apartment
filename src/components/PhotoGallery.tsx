@@ -1,21 +1,33 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { X, ChevronLeft, ChevronRight, Film } from 'lucide-react';
+import { useLanguage } from '../context/LanguageContext';
 import { useProperty } from '../context/PropertyContext';
-import { DEFAULT_SITE_CONTENT, GALLERY_CATEGORIES } from '../data/defaults';
+import { GALLERY_CATEGORIES } from '../data/defaults';
+import {
+  getLocalizedSiteContent,
+  translateGalleryCategory,
+  translateGalleryPhoto
+} from '../data/translations';
 import SafeImage from './SafeImage';
 
 export default function PhotoGallery() {
   const { building, gallery } = useProperty();
-  const content = { ...DEFAULT_SITE_CONTENT, ...(building.siteContent || {}) };
+  const { lang } = useLanguage();
+  const content = getLocalizedSiteContent(building, lang);
   const [selectedCategory, setSelectedCategory] = useState<string>('All');
   const [lightboxIdx, setLightboxIdx] = useState<number | null>(null);
 
-  const filtered = useMemo(() => {
-    if (selectedCategory === 'All') return gallery;
-    return gallery.filter((g) => g.category === selectedCategory);
-  }, [gallery, selectedCategory]);
+  const localizedGallery = useMemo(
+    () => gallery.map((item) => translateGalleryPhoto(item, lang)),
+    [gallery, lang]
+  );
 
-  const categories = ['All', ...GALLERY_CATEGORIES];
+  const filtered = useMemo(() => {
+    if (selectedCategory === 'All') return localizedGallery;
+    return localizedGallery.filter((g) => g.category === selectedCategory);
+  }, [localizedGallery, selectedCategory]);
+
+  const categories = ['All', ...GALLERY_CATEGORIES] as const;
 
   useEffect(() => {
     if (lightboxIdx === null) return;
@@ -58,7 +70,7 @@ export default function PhotoGallery() {
                     : 'bg-white/10 text-[#F3EFEA] hover:bg-white/20'
                 }`}
               >
-                {cat}
+                {translateGalleryCategory(cat, lang)}
               </button>
             ))}
           </div>
@@ -67,7 +79,9 @@ export default function PhotoGallery() {
         {filtered.length === 0 ? (
           <div className="py-12 text-center border border-white/10 rounded-2xl">
             <p className="text-[#F3EFEA]/75 text-sm">
-              No media items have been added under {selectedCategory} yet.
+              {lang === 'hi'
+                ? `${translateGalleryCategory(selectedCategory as typeof categories[number], lang)} श्रेणी में अभी कोई फोटो या वीडियो नहीं जोड़ा गया है।`
+                : `No media items have been added under ${selectedCategory} yet.`}
             </p>
           </div>
         ) : (
@@ -99,7 +113,7 @@ export default function PhotoGallery() {
                   <div className="absolute inset-0 bg-gradient-to-t from-[#1C1E1C]/85 via-transparent to-transparent flex flex-col justify-end p-5">
                     <span className="text-xs font-medium text-[#D4B475] inline-flex items-center gap-1.5">
                       {isVideo && <Film className="w-3.5 h-3.5" />}
-                      <span>{photo.category}</span>
+                      <span>{translateGalleryCategory(photo.category, lang)}</span>
                     </span>
                     {photo.caption && (
                       <span className="text-sm text-white font-medium mt-0.5 line-clamp-1">
@@ -178,7 +192,7 @@ export default function PhotoGallery() {
             )}
             <div className="text-center mt-4">
               <span className="text-xs font-medium text-[#D4B475]">
-                {filtered[lightboxIdx].category}
+                {translateGalleryCategory(filtered[lightboxIdx].category, lang)}
               </span>
               {filtered[lightboxIdx].caption && (
                 <p className="text-white text-sm mt-1">{filtered[lightboxIdx].caption}</p>

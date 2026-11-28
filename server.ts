@@ -55,28 +55,7 @@ const INLINE_SAFE_EXTENSIONS = new Set([
 const TOKEN_SIGNING_SECRET =
   process.env.SESSION_SECRET || crypto.randomBytes(32).toString('hex');
 
-interface ClaimedAdminRecord {
-  usernameNormalized: string;
-  usernameDisplay: string;
-  salt: string;
-  hash: string;
-}
-
-let claimedAdminRecord: ClaimedAdminRecord | null = null;
 const unlockAttempts = new Map<string, { count: number; resetAt: number }>();
-
-function hashPasscode(passcode: string, saltHex?: string): { salt: string; hash: string } {
-  const salt = saltHex || crypto.randomBytes(16).toString('hex');
-  const derived = crypto.scryptSync(passcode, salt, 64).toString('hex');
-  return { salt, hash: derived };
-}
-
-function verifyHash(passcode: string, record: { salt: string; hash: string }): boolean {
-  const derived = crypto.scryptSync(passcode, record.salt, 64);
-  const stored = Buffer.from(record.hash, 'hex');
-  if (derived.length !== stored.length) return false;
-  return crypto.timingSafeEqual(derived, stored);
-}
 
 function timingSafeTextEqual(a: string, b: string): boolean {
   const hashA = crypto.createHash('sha256').update(a).digest();
@@ -386,26 +365,8 @@ async function startServer() {
   const getAuthStatusPayload = () => {
     const envUsername = (process.env.ADMIN_USERNAME || '').trim();
     const envPasscode = (process.env.ADMIN_PASSCODE || '').trim();
-    const hasEnvPair = Boolean(envUsername && envPasscode);
-    if (hasEnvPair) {
-      return {
-        configured: true,
-        mode: 'env' as const,
-        hasEnvUsername: true,
-        hasEnvPasscode: true
-      };
-    }
-    if (claimedAdminRecord) {
-      return {
-        configured: true,
-        mode: 'claimed' as const,
-        hasEnvUsername: Boolean(envUsername),
-        hasEnvPasscode: Boolean(envPasscode)
-      };
-    }
     return {
-      configured: false,
-      mode: 'unclaimed' as const,
+      configured: Boolean(envUsername && envPasscode),
       hasEnvUsername: Boolean(envUsername),
       hasEnvPasscode: Boolean(envPasscode)
     };
@@ -424,51 +385,6 @@ async function startServer() {
     res.status(200).json(result);
   });
 
-  app.post('/api/admin/setup-credentials', (req: Request, res: Response) => {
-    const envUsername = (process.env.ADMIN_USERNAME || '').trim();
-    const envPasscode = (process.env.ADMIN_PASSCODE || '').trim();
-
-    if ((envUsername && envPasscode) || claimedAdminRecord) {
-      res.status(409).json({ error: 'Admin Log credentials are already configured.' });
-      return;
-    }
-
-    const rawUsername = typeof req.body?.username === 'string' ? req.body.username.trim() : '';
-    const passcode = typeof req.body?.passcode === 'string' ? req.body.passcode : '';
-
-    if (rawUsername.length < 3 || rawUsername.length > 60) {
-      res.status(400).json({ error: 'Username must be between 3 and 60 characters.' });
-      return;
-    }
-
-    if (envPasscode) {
-      if (!timingSafeTextEqual(passcode, envPasscode)) {
-        res.status(401).json({
-          error: 'Password must match your configured ADMIN_PASSCODE secret to bind this username.'
-        });
-        return;
-      }
-    } else if (passcode.length < 8 || passcode.length > 128) {
-      res.status(400).json({ error: 'Password must be between 8 and 128 characters.' });
-      return;
-    }
-
-    const hashed = hashPasscode(passcode);
-    claimedAdminRecord = {
-      usernameNormalized: rawUsername.toLowerCase(),
-      usernameDisplay: rawUsername,
-      salt: hashed.salt,
-      hash: hashed.hash
-    };
-    const { token, expiresAt } = signPortalToken(claimedAdminRecord.usernameDisplay);
-    res.status(200).json({
-      token,
-      expiresAt,
-      mode: 'claimed',
-      username: claimedAdminRecord.usernameDisplay
-    });
-  });
-
   app.post('/api/admin/login', (req: Request, res: Response) => {
     const clientIp = req.ip || 'unknown';
     const now = Date.now();
@@ -485,121 +401,33 @@ async function startServer() {
     const envUsername = (process.env.ADMIN_USERNAME || '').trim();
     const envPasscode = (process.env.ADMIN_PASSCODE || '').trim();
 
-    if (!(envUsername && envPasscode) && !claimedAdminRecord) {
-      res.status(400).json({ error: 'Admin Log credentials have not been set up yet.' });
+    if (!envUsername || !envPasscode) {
+      res.status(503).json({
+        error:
+          'Admin Log credentials are not configured. Set ADMIN_USERNAME and ADMIN_PASSCODE in Settings -> Secrets.'
+      });
       return;
     }
 
-    let ok = false;
-    let resolvedUsername = rawUsername;
+    const userMatch = timingSafeTextEqual(
+      rawUsername.toLowerCase(),
+      envUsername.toLowerCase()
+    );
+    const passMatch = timingSafeTextEqual(passcode, envPasscode);
 
-    if (envUsername && envPasscode) {
-      const userMatch = timingSafeTextEqual(
-        rawUsername.toLowerCase(),
-        envUsername.toLowerCase()
-      );
-      const passMatch = timingSafeTextEqual(passcode, envPasscode);
-      ok = userMatch && passMatch;
-      resolvedUsername = envUsername;
-    } else if (claimedAdminRecord) {
-      const userMatch = timingSafeTextEqual(
-        rawUsername.toLowerCase(),
-        claimedAdminRecord.usernameNormalized
-      );
-      const passMatch = envPasscode
-        ? timingSafeTextEqual(passcode, envPasscode)
-        : verifyHash(passcode, claimedAdminRecord);
-      ok = userMatch && passMatch;
-      resolvedUsername = claimedAdminRecord.usernameDisplay;
-    }
-
-    if (!ok) {
+    if (!userMatch || !passMatch) {
       const nextCount = record && record.resetAt > now ? record.count + 1 : 1;
       unlockAttempts.set(clientIp, {
         count: nextCount,
         resetAt: record && record.resetAt > now ? record.resetAt : now + 5 * 60 * 1000
       });
-      res.status(401).json({ error: 'Invalid username or password.' });
+      res.status(401).json({ error: 'Invalid username or admin passcode.' });
       return;
     }
 
     unlockAttempts.delete(clientIp);
-    const { token, expiresAt } = signPortalToken(resolvedUsername);
-    res.status(200).json({ token, expiresAt, username: resolvedUsername });
-  });
-
-  app.post('/api/admin/change-credentials', (req: Request, res: Response) => {
-    if (!verifyPortalToken(req.headers.authorization || '')) {
-      res.status(403).json({ error: 'Valid Admin Log session required.' });
-      return;
-    }
-    const envUsername = (process.env.ADMIN_USERNAME || '').trim();
-    const envPasscode = (process.env.ADMIN_PASSCODE || '').trim();
-    if (envUsername && envPasscode) {
-      res.status(400).json({
-        error:
-          'Credentials are permanently managed via ADMIN_USERNAME and ADMIN_PASSCODE in Settings -> Secrets.'
-      });
-      return;
-    }
-
-    const currentUsername =
-      typeof req.body?.currentUsername === 'string' ? req.body.currentUsername.trim() : '';
-    const currentPasscode =
-      typeof req.body?.currentPasscode === 'string' ? req.body.currentPasscode : '';
-    const newUsername =
-      typeof req.body?.newUsername === 'string' ? req.body.newUsername.trim() : '';
-    const newPasscode =
-      typeof req.body?.newPasscode === 'string' ? req.body.newPasscode : '';
-
-    if (!claimedAdminRecord) {
-      res.status(400).json({ error: 'No local credentials set.' });
-      return;
-    }
-
-    const userMatch = timingSafeTextEqual(
-      currentUsername.toLowerCase(),
-      claimedAdminRecord.usernameNormalized
-    );
-    const passMatch = envPasscode
-      ? timingSafeTextEqual(currentPasscode, envPasscode)
-      : verifyHash(currentPasscode, claimedAdminRecord);
-
-    if (!userMatch || !passMatch) {
-      res.status(401).json({ error: 'Current username or password is incorrect.' });
-      return;
-    }
-
-    const targetUsername = newUsername || claimedAdminRecord.usernameDisplay;
-    if (targetUsername.length < 3 || targetUsername.length > 60) {
-      res.status(400).json({ error: 'Username must be between 3 and 60 characters.' });
-      return;
-    }
-
-    let nextSalt = claimedAdminRecord.salt;
-    let nextHash = claimedAdminRecord.hash;
-    if (!envPasscode && newPasscode) {
-      if (newPasscode.length < 8 || newPasscode.length > 128) {
-        res.status(400).json({ error: 'New password must be between 8 and 128 characters.' });
-        return;
-      }
-      const hashed = hashPasscode(newPasscode);
-      nextSalt = hashed.salt;
-      nextHash = hashed.hash;
-    }
-
-    claimedAdminRecord = {
-      usernameNormalized: targetUsername.toLowerCase(),
-      usernameDisplay: targetUsername,
-      salt: nextSalt,
-      hash: nextHash
-    };
-    const { token, expiresAt } = signPortalToken(claimedAdminRecord.usernameDisplay);
-    res.status(200).json({
-      token,
-      expiresAt,
-      username: claimedAdminRecord.usernameDisplay
-    });
+    const { token, expiresAt } = signPortalToken(envUsername);
+    res.status(200).json({ token, expiresAt, username: envUsername });
   });
 
   app.post('/api/enquiries/notify', async (req: Request, res: Response) => {

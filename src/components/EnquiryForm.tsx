@@ -2,10 +2,16 @@ import React, { useEffect, useRef, useState } from 'react';
 import { addDoc, collection, serverTimestamp } from 'firebase/firestore';
 import { CheckCircle2, MessageCircle, Calendar, Send, AlertCircle } from 'lucide-react';
 import { db, handleFirestoreError, OperationType } from '../firebase/config';
+import { useLanguage } from '../context/LanguageContext';
 import { useProperty } from '../context/PropertyContext';
-import { DEFAULT_SITE_CONTENT } from '../data/defaults';
+import {
+  getBuildingDisplayFields,
+  getLocalizedSiteContent,
+  translateAvailability
+} from '../data/translations';
 import { buildWhatsAppUrl, isValidIndianMobile } from '../utils/formatters';
 import type { FlatListing, VisitPreference } from '../types/property';
+import { LanguageSwitcher } from './IndianArchitectureMotif';
 
 interface EnquiryFormProps {
   preselectedFlat: FlatListing | null;
@@ -20,7 +26,9 @@ interface SubmittedSummary {
 
 export default function EnquiryForm({ preselectedFlat }: EnquiryFormProps) {
   const { building, flats } = useProperty();
-  const content = { ...DEFAULT_SITE_CONTENT, ...(building.siteContent || {}) };
+  const { lang } = useLanguage();
+  const content = getLocalizedSiteContent(building, lang);
+  const bDisplay = getBuildingDisplayFields(building, lang);
   const mountTimeRef = useRef(Date.now());
 
   const [form, setForm] = useState({
@@ -98,16 +106,23 @@ export default function EnquiryForm({ preselectedFlat }: EnquiryFormProps) {
     e.preventDefault();
     setError('');
 
-    // Spam & bot protection
     if (form.honeypot.trim() !== '') return;
     if (Date.now() - mountTimeRef.current < 2000) {
-      setError('Please take a moment to complete the form before submitting.');
+      setError(
+        lang === 'hi'
+          ? 'कृपया फॉर्म भेजने से पहले सभी जानकारी भरें।'
+          : 'Please take a moment to complete the form before submitting.'
+      );
       return;
     }
 
     const lastSubmit = Number(localStorage.getItem('last_enquiry_ts') || 0);
     if (Date.now() - lastSubmit < 60000) {
-      setError('You recently submitted an enquiry. Please wait a minute before sending another.');
+      setError(
+        lang === 'hi'
+          ? 'आपने अभी पूछताछ भेजी है। कृपया एक मिनट बाद पुनः प्रयास करें।'
+          : 'You recently submitted an enquiry. Please wait a minute before sending another.'
+      );
       return;
     }
 
@@ -117,19 +132,35 @@ export default function EnquiryForm({ preselectedFlat }: EnquiryFormProps) {
     const trimmedMessage = form.message.trim();
 
     if (trimmedName.length < 2 || trimmedName.length > 100) {
-      setError('Please enter your full name (2 to 100 characters).');
+      setError(
+        lang === 'hi'
+          ? 'कृपया अपना पूरा नाम दर्ज करें (2 से 100 अक्षर)।'
+          : 'Please enter your full name (2 to 100 characters).'
+      );
       return;
     }
     if (!isValidIndianMobile(trimmedMobile)) {
-      setError('Please enter a valid 10-digit Indian mobile number.');
+      setError(
+        lang === 'hi'
+          ? 'कृपया सही 10 अंकों का भारतीय मोबाइल नंबर दर्ज करें।'
+          : 'Please enter a valid 10-digit Indian mobile number.'
+      );
       return;
     }
     if (trimmedWhatsApp && !isValidIndianMobile(trimmedWhatsApp)) {
-      setError('Please enter a valid 10-digit WhatsApp number or leave it blank.');
+      setError(
+        lang === 'hi'
+          ? 'कृपया सही 10 अंकों का व्हाट्सएप नंबर दर्ज करें या खाली छोड़ें।'
+          : 'Please enter a valid 10-digit WhatsApp number or leave it blank.'
+      );
       return;
     }
     if (!form.moveInDate) {
-      setError('Please select your expected move-in date.');
+      setError(
+        lang === 'hi'
+          ? 'कृपया शिफ्ट होने की संभावित तिथि चुनें।'
+          : 'Please select your expected move-in date.'
+      );
       return;
     }
 
@@ -154,7 +185,6 @@ export default function EnquiryForm({ preselectedFlat }: EnquiryFormProps) {
         handleFirestoreError(fsError, OperationType.CREATE, 'enquiries');
       }
 
-      // Non-blocking server notification dispatch (if SMTP is configured on backend)
       fetch('/api/enquiries/notify', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -188,7 +218,11 @@ export default function EnquiryForm({ preselectedFlat }: EnquiryFormProps) {
         honeypot: ''
       });
     } catch {
-      setError('Could not submit your enquiry right now. Please try WhatsApp or try again shortly.');
+      setError(
+        lang === 'hi'
+          ? 'अभी आपकी पूछताछ दर्ज नहीं हो सकी। कृपया व्हाट्सएप पर संपर्क करें।'
+          : 'Could not submit your enquiry right now. Please try WhatsApp or try again shortly.'
+      );
     } finally {
       setSubmitting(false);
     }
@@ -199,14 +233,15 @@ export default function EnquiryForm({ preselectedFlat }: EnquiryFormProps) {
   return (
     <section id="contact" className="py-20 sm:py-24 bg-[#FAF9F6]">
       <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="text-center max-w-2xl mx-auto mb-12">
+        <div className="text-center max-w-2xl mx-auto mb-10">
           <p className="text-sm font-medium text-[#936F2D]">{content.contactEyebrow}</p>
           <h2 className="font-serif text-3xl sm:text-5xl text-[#1C1E1C] mt-1.5 text-balance">
             {content.contactHeading}
           </h2>
-          <p className="text-[#4F524F] mt-3 text-sm sm:text-base">
-            {content.contactSubtitle}
-          </p>
+          <p className="text-[#4F524F] mt-3 text-sm sm:text-base">{content.contactSubtitle}</p>
+          <div className="mt-5 flex justify-center">
+            <LanguageSwitcher tone="light" />
+          </div>
         </div>
 
         <div className="bg-white rounded-2xl border border-[#E4DDD3] p-6 sm:p-10">
@@ -219,29 +254,42 @@ export default function EnquiryForm({ preselectedFlat }: EnquiryFormProps) {
                 {content.contactSuccessTitle}
               </h3>
               <p className="text-[#4F524F] max-w-lg mx-auto text-sm sm:text-base">
-                Thank you, <strong>{submittedData.fullName}</strong>. Your enquiry for{' '}
-                <strong>{submittedData.preferredFlatLabel}</strong> has been recorded for the owner.
+                {lang === 'hi' ? (
+                  <>
+                    धन्यवाद, <strong>{submittedData.fullName}</strong>।{' '}
+                    <strong>{submittedData.preferredFlatLabel}</strong> के लिए आपकी पूछताछ भवन मालिक तक भेज दी गई है।
+                  </>
+                ) : (
+                  <>
+                    Thank you, <strong>{submittedData.fullName}</strong>. Your enquiry for{' '}
+                    <strong>{submittedData.preferredFlatLabel}</strong> has been recorded for the owner.
+                  </>
+                )}
               </p>
 
               <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-3">
                 <a
                   href={buildWhatsAppUrl(
                     building.leasingWhatsApp,
-                    `Hello, I just submitted an enquiry on your website.\nName: ${submittedData.fullName}\nFlat: ${submittedData.preferredFlatLabel}\nExpected Move-in: ${submittedData.moveInDate}\nPreference: ${submittedData.visitPreference}`
+                    lang === 'hi'
+                      ? `नमस्ते, मैंने अभी आपकी वेबसाइट पर पूछताछ दर्ज की है।\nनाम: ${submittedData.fullName}\nफ्लैट: ${submittedData.preferredFlatLabel}\nशिफ्ट तिथि: ${submittedData.moveInDate}\nपसंद: ${submittedData.visitPreference}`
+                      : `Hello, I just submitted an enquiry on your website.\nName: ${submittedData.fullName}\nFlat: ${submittedData.preferredFlatLabel}\nExpected Move-in: ${submittedData.moveInDate}\nPreference: ${submittedData.visitPreference}`
                   )}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-lg bg-[#25D366] hover:bg-[#1ebe5d] text-white font-medium text-sm transition-colors"
                 >
                   <MessageCircle className="w-4 h-4" />
-                  <span>Continue on WhatsApp</span>
+                  <span>
+                    {lang === 'hi' ? 'व्हाट्सएप पर बात जारी रखें' : 'Continue on WhatsApp'}
+                  </span>
                 </a>
                 <button
                   type="button"
                   onClick={() => setSubmittedData(null)}
                   className="px-6 py-3 rounded-lg border border-[#E4DDD3] text-sm font-medium text-[#1C1E1C] hover:border-[#1C1E1C] cursor-pointer"
                 >
-                  Send Another Enquiry
+                  {lang === 'hi' ? 'एक और पूछताछ भेजें' : 'Send Another Enquiry'}
                 </button>
               </div>
             </div>
@@ -275,14 +323,14 @@ export default function EnquiryForm({ preselectedFlat }: EnquiryFormProps) {
                     htmlFor="enquiry-name"
                     className="block text-xs font-semibold text-[#1C1E1C] mb-2"
                   >
-                    Full Name *
+                    {lang === 'hi' ? 'पूरा नाम *' : 'Full Name *'}
                   </label>
                   <input
                     id="enquiry-name"
                     type="text"
                     required
                     maxLength={100}
-                    placeholder="e.g., Aarav Sharma"
+                    placeholder={lang === 'hi' ? 'जैसे: आरव शर्मा' : 'e.g., Aarav Sharma'}
                     value={form.fullName}
                     onChange={(e) => setForm({ ...form, fullName: e.target.value })}
                     className="w-full px-4 py-3 rounded-lg border border-[#E4DDD3] bg-[#FAF9F6] focus:bg-white focus:outline-none focus:border-[#B68D40] text-sm"
@@ -294,14 +342,14 @@ export default function EnquiryForm({ preselectedFlat }: EnquiryFormProps) {
                     htmlFor="enquiry-mobile"
                     className="block text-xs font-semibold text-[#1C1E1C] mb-2"
                   >
-                    Mobile Number *
+                    {lang === 'hi' ? 'मोबाइल नंबर *' : 'Mobile Number *'}
                   </label>
                   <input
                     id="enquiry-mobile"
                     type="tel"
                     required
                     maxLength={15}
-                    placeholder="10-digit mobile number"
+                    placeholder={lang === 'hi' ? '10 अंकों का मोबाइल नंबर' : '10-digit mobile number'}
                     value={form.mobile}
                     onChange={(e) => setForm({ ...form, mobile: e.target.value })}
                     className="w-full px-4 py-3 rounded-lg border border-[#E4DDD3] bg-[#FAF9F6] focus:bg-white focus:outline-none focus:border-[#B68D40] text-sm"
@@ -313,13 +361,17 @@ export default function EnquiryForm({ preselectedFlat }: EnquiryFormProps) {
                     htmlFor="enquiry-whatsapp"
                     className="block text-xs font-semibold text-[#1C1E1C] mb-2"
                   >
-                    WhatsApp Number (Optional)
+                    {lang === 'hi'
+                      ? 'व्हाट्सएप नंबर (वैकल्पिक)'
+                      : 'WhatsApp Number (Optional)'}
                   </label>
                   <input
                     id="enquiry-whatsapp"
                     type="tel"
                     maxLength={15}
-                    placeholder="If different from mobile"
+                    placeholder={
+                      lang === 'hi' ? 'यदि मोबाइल नंबर से अलग हो' : 'If different from mobile'
+                    }
                     value={form.whatsapp}
                     onChange={(e) => setForm({ ...form, whatsapp: e.target.value })}
                     className="w-full px-4 py-3 rounded-lg border border-[#E4DDD3] bg-[#FAF9F6] focus:bg-white focus:outline-none focus:border-[#B68D40] text-sm"
@@ -331,7 +383,7 @@ export default function EnquiryForm({ preselectedFlat }: EnquiryFormProps) {
                     htmlFor="enquiry-flat"
                     className="block text-xs font-semibold text-[#1C1E1C] mb-2"
                   >
-                    Preferred Flat
+                    {lang === 'hi' ? 'पसंदीदा फ्लैट' : 'Preferred Flat'}
                   </label>
                   <select
                     id="enquiry-flat"
@@ -339,7 +391,11 @@ export default function EnquiryForm({ preselectedFlat }: EnquiryFormProps) {
                     onChange={handleFlatSelect}
                     className="w-full px-4 py-3 rounded-lg border border-[#E4DDD3] bg-[#FAF9F6] focus:bg-white focus:outline-none focus:border-[#B68D40] text-sm"
                   >
-                    <option value="any">Any Available Flat / General Enquiry</option>
+                    <option value="any">
+                      {lang === 'hi'
+                        ? 'कोई भी उपलब्ध फ्लैट / सामान्य पूछताछ'
+                        : 'Any Available Flat / General Enquiry'}
+                    </option>
                     {(flats.length > 0
                       ? flats
                       : [
@@ -367,8 +423,8 @@ export default function EnquiryForm({ preselectedFlat }: EnquiryFormProps) {
                       .map((flat) => (
                         <option key={flat.id} value={flat.id}>
                           {flat.showFlatNumberPublicly && flat.flatNumber
-                            ? `Flat ${flat.flatNumber} — ${flat.configurationLabel || `${flat.bedrooms} BHK`} (${flat.availabilityStatus})`
-                            : `${flat.configurationLabel || `${flat.bedrooms} BHK`} — ${flat.floorNumber} (${flat.availabilityStatus})`}
+                            ? `${lang === 'hi' ? 'फ्लैट' : 'Flat'} ${flat.flatNumber} — ${flat.configurationLabel || `${flat.bedrooms} BHK`} (${translateAvailability(flat.availabilityStatus, lang)})`
+                            : `${flat.configurationLabel || `${flat.bedrooms} BHK`} — ${flat.floorNumber} (${translateAvailability(flat.availabilityStatus, lang)})`}
                         </option>
                       ))}
                   </select>
@@ -379,7 +435,9 @@ export default function EnquiryForm({ preselectedFlat }: EnquiryFormProps) {
                     htmlFor="enquiry-date"
                     className="block text-xs font-semibold text-[#1C1E1C] mb-2"
                   >
-                    Expected Move-In Date *
+                    {lang === 'hi'
+                      ? 'शिफ्ट होने की संभावित तिथि *'
+                      : 'Expected Move-In Date *'}
                   </label>
                   <input
                     id="enquiry-date"
@@ -397,7 +455,7 @@ export default function EnquiryForm({ preselectedFlat }: EnquiryFormProps) {
                     htmlFor="enquiry-visit"
                     className="block text-xs font-semibold text-[#1C1E1C] mb-2"
                   >
-                    Visit Preference
+                    {lang === 'hi' ? 'विज़िट का तरीका' : 'Visit Preference'}
                   </label>
                   <select
                     id="enquiry-visit"
@@ -410,9 +468,19 @@ export default function EnquiryForm({ preselectedFlat }: EnquiryFormProps) {
                     }
                     className="w-full px-4 py-3 rounded-lg border border-[#E4DDD3] bg-[#FAF9F6] focus:bg-white focus:outline-none focus:border-[#B68D40] text-sm"
                   >
-                    <option value="Schedule In-Person Visit">Schedule In-Person Visit</option>
-                    <option value="Request Video Walkthrough">Request Video Walkthrough</option>
-                    <option value="General Rental Enquiry">General Rental Enquiry</option>
+                    <option value="Schedule In-Person Visit">
+                      {lang === 'hi'
+                        ? 'स्वयं आकर फ्लैट देखें (इन-पर्सन विज़िट)'
+                        : 'Schedule In-Person Visit'}
+                    </option>
+                    <option value="Request Video Walkthrough">
+                      {lang === 'hi'
+                        ? 'वीडियो वॉकथ्रू मांगें'
+                        : 'Request Video Walkthrough'}
+                    </option>
+                    <option value="General Rental Enquiry">
+                      {lang === 'hi' ? 'सामान्य किराया पूछताछ' : 'General Rental Enquiry'}
+                    </option>
                   </select>
                 </div>
               </div>
@@ -422,13 +490,17 @@ export default function EnquiryForm({ preselectedFlat }: EnquiryFormProps) {
                   htmlFor="enquiry-message"
                   className="block text-xs font-semibold text-[#1C1E1C] mb-2"
                 >
-                  Message
+                  {lang === 'hi' ? 'संदेश' : 'Message'}
                 </label>
                 <textarea
                   id="enquiry-message"
                   rows={4}
                   maxLength={1500}
-                  placeholder="Share number of occupants, preferred date and time for a property visit, or any questions..."
+                  placeholder={
+                    lang === 'hi'
+                      ? 'परिवार के सदस्यों की संख्या, विज़िट का पसंदीदा समय या कोई अन्य प्रश्न लिखें...'
+                      : 'Share number of occupants, preferred date and time for a property visit, or any questions...'
+                  }
                   value={form.message}
                   onChange={(e) => setForm({ ...form, message: e.target.value })}
                   className="w-full px-4 py-3 rounded-lg border border-[#E4DDD3] bg-[#FAF9F6] focus:bg-white focus:outline-none focus:border-[#B68D40] text-sm"
@@ -440,7 +512,7 @@ export default function EnquiryForm({ preselectedFlat }: EnquiryFormProps) {
                   <Calendar className="w-4 h-4 text-[#B68D40]" />
                   <span>
                     {content.contactOwnerNote}
-                    {building.visitHours ? ` (${building.visitHours})` : ''}
+                    {bDisplay.visitHours ? ` (${bDisplay.visitHours})` : ''}
                   </span>
                 </p>
 
@@ -452,8 +524,10 @@ export default function EnquiryForm({ preselectedFlat }: EnquiryFormProps) {
                   <Send className="w-4 h-4" />
                   <span>
                     {submitting
-                      ? 'Submitting...'
-                      : content.contactSubmitLabel || 'Submit Enquiry'}
+                      ? lang === 'hi'
+                        ? 'भेजा जा रहा है...'
+                        : 'Submitting...'
+                      : content.contactSubmitLabel}
                   </span>
                 </button>
               </div>

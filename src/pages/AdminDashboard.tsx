@@ -34,7 +34,6 @@ import {
   FolderUp,
   Film,
   Lock,
-  KeyRound,
   Cloud,
   ExternalLink,
   UserCheck
@@ -117,25 +116,18 @@ export default function AdminDashboard() {
     saveSiteStateToServer
   } = useProperty();
 
-  // Admin Log Username + Password Auth state (Bearer token stored strictly in React memory)
+  // Admin Log Username + Admin Passcode Auth state (Bearer token stored strictly in React memory)
   const [portalToken, setPortalToken] = useState<string | null>(null);
   const [loggedInUsername, setLoggedInUsername] = useState<string>('');
-  const [authMode, setAuthMode] = useState<'loading' | 'unclaimed' | 'claimed' | 'env'>('loading');
-  const [hasEnvPasscode, setHasEnvPasscode] = useState(false);
+  const [authStatusLoading, setAuthStatusLoading] = useState(true);
+  const [authConfigured, setAuthConfigured] = useState(true);
+  const [hasEnvUsername, setHasEnvUsername] = useState(true);
+  const [hasEnvPasscode, setHasEnvPasscode] = useState(true);
 
   const [usernameInput, setUsernameInput] = useState('');
   const [passwordInput, setPasswordInput] = useState('');
-  const [passwordConfirmInput, setPasswordConfirmInput] = useState('');
   const [loginError, setLoginError] = useState('');
   const [loginBusy, setLoginBusy] = useState(false);
-
-  // Change credentials modal
-  const [showChangeCredsModal, setShowChangeCredsModal] = useState(false);
-  const [currUsernameInput, setCurrUsernameInput] = useState('');
-  const [currPassInput, setCurrPassInput] = useState('');
-  const [newUsernameInput, setNewUsernameInput] = useState('');
-  const [newPassInput, setNewPassInput] = useState('');
-  const [changeCredsMsg, setChangeCredsMsg] = useState('');
 
   const [tab, setTab] = useState<
     'website' | 'flats' | 'building' | 'gallery' | 'uploads' | 'enquiries'
@@ -182,17 +174,23 @@ export default function AdminDashboard() {
       .then((r) => r.json())
       .then(
         (data: {
-          mode?: 'unclaimed' | 'claimed' | 'env';
+          configured?: boolean;
+          hasEnvUsername?: boolean;
           hasEnvPasscode?: boolean;
         }) => {
           if (active) {
-            setAuthMode(data.mode || 'unclaimed');
+            setAuthConfigured(Boolean(data.configured));
+            setHasEnvUsername(Boolean(data.hasEnvUsername));
             setHasEnvPasscode(Boolean(data.hasEnvPasscode));
+            setAuthStatusLoading(false);
           }
         }
       )
       .catch(() => {
-        if (active) setAuthMode('unclaimed');
+        if (active) {
+          setAuthConfigured(false);
+          setAuthStatusLoading(false);
+        }
       });
     return () => {
       active = false;
@@ -264,56 +262,6 @@ export default function AdminDashboard() {
     setTimeout(() => setToast(''), 3500);
   };
 
-  const handleSetupCredentials = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setLoginError('');
-    const trimmedUser = usernameInput.trim();
-    if (trimmedUser.length < 3) {
-      setLoginError('Username must be at least 3 characters.');
-      return;
-    }
-    if (!hasEnvPasscode && passwordInput.length < 8) {
-      setLoginError('Password must be at least 8 characters.');
-      return;
-    }
-    if (!hasEnvPasscode && passwordInput !== passwordConfirmInput) {
-      setLoginError('Passwords do not match.');
-      return;
-    }
-
-    setLoginBusy(true);
-    try {
-      const resp = await fetch('/api/admin/setup-credentials', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          username: trimmedUser,
-          passcode: passwordInput
-        })
-      });
-      const data = (await resp.json()) as {
-        token?: string;
-        username?: string;
-        mode?: 'claimed';
-        error?: string;
-      };
-      if (!resp.ok || !data.token) {
-        setLoginError(data.error || 'Could not create Admin Log login.');
-        if (resp.status === 409) setAuthMode('claimed');
-        return;
-      }
-      setPortalToken(data.token);
-      setLoggedInUsername(data.username || trimmedUser);
-      setAuthMode(data.mode || 'claimed');
-      setPasswordInput('');
-      setPasswordConfirmInput('');
-    } catch {
-      setLoginError('Network error while creating Admin Log login.');
-    } finally {
-      setLoginBusy(false);
-    }
-  };
-
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoginError('');
@@ -333,7 +281,7 @@ export default function AdminDashboard() {
         error?: string;
       };
       if (!resp.ok || !data.token) {
-        setLoginError(data.error || 'Invalid username or password.');
+        setLoginError(data.error || 'Invalid username or admin passcode.');
         return;
       }
       setPortalToken(data.token);
@@ -343,53 +291,6 @@ export default function AdminDashboard() {
       setLoginError('Unable to reach server for sign-in.');
     } finally {
       setLoginBusy(false);
-    }
-  };
-
-  const handleChangeCredentials = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setChangeCredsMsg('');
-    if (newUsernameInput.trim() && newUsernameInput.trim().length < 3) {
-      setChangeCredsMsg('New username must be at least 3 characters.');
-      return;
-    }
-    if (!hasEnvPasscode && newPassInput && newPassInput.length < 8) {
-      setChangeCredsMsg('New password must be at least 8 characters.');
-      return;
-    }
-    try {
-      const resp = await fetch('/api/admin/change-credentials', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${portalToken || ''}`
-        },
-        body: JSON.stringify({
-          currentUsername: currUsernameInput.trim(),
-          currentPasscode: currPassInput,
-          newUsername: newUsernameInput.trim(),
-          newPasscode: newPassInput
-        })
-      });
-      const data = (await resp.json()) as {
-        token?: string;
-        username?: string;
-        error?: string;
-      };
-      if (!resp.ok || !data.token) {
-        setChangeCredsMsg(data.error || 'Failed to update credentials.');
-        return;
-      }
-      setPortalToken(data.token);
-      if (data.username) setLoggedInUsername(data.username);
-      setCurrUsernameInput('');
-      setCurrPassInput('');
-      setNewUsernameInput('');
-      setNewPassInput('');
-      setShowChangeCredsModal(false);
-      notify('Admin Log credentials updated.');
-    } catch {
-      setChangeCredsMsg('Network error while updating credentials.');
     }
   };
 
@@ -836,7 +737,7 @@ export default function AdminDashboard() {
     }
   };
 
-  if (authLoading || authMode === 'loading') {
+  if (authLoading || authStatusLoading) {
     return (
       <div className="min-h-screen bg-[#FAF9F6] flex items-center justify-center text-sm text-[#4F524F]">
         Loading Admin Log...
@@ -844,9 +745,8 @@ export default function AdminDashboard() {
     );
   }
 
-  // USERNAME + PASSWORD GATE FOR ADMIN LOG
+  // STRICT OWNER-ONLY USERNAME + ADMIN PASSCODE GATE FOR ADMIN LOG
   if (!portalToken) {
-    const isUnclaimed = authMode === 'unclaimed';
     return (
       <div className="min-h-screen bg-[#F3EFEA] flex items-center justify-center p-4">
         <div className="bg-white rounded-2xl border border-[#E4DDD3] p-8 sm:p-10 w-full max-w-md space-y-6">
@@ -860,19 +760,29 @@ export default function AdminDashboard() {
 
           <div>
             <div className="w-11 h-11 rounded-xl bg-[#F3EFEA] text-[#B68D40] flex items-center justify-center mb-4">
-              {isUnclaimed ? <KeyRound className="w-5 h-5" /> : <Lock className="w-5 h-5" />}
+              <Lock className="w-5 h-5" />
             </div>
-            <h1 className="font-serif text-3xl text-[#1C1E1C]">
-              {isUnclaimed ? 'Set Up Admin Log Login' : 'Admin Log'}
-            </h1>
+            <h1 className="font-serif text-3xl text-[#1C1E1C]">Admin Log</h1>
             <p className="text-xs text-[#4F524F] mt-1.5 leading-relaxed">
-              {isUnclaimed
-                ? hasEnvPasscode
-                  ? 'Your ADMIN_PASSCODE secret is set. Create your Admin Log username and enter your passcode below (or set ADMIN_USERNAME in Settings → Secrets for permanent setup).'
-                  : 'Create your Admin Log username and password below (or set ADMIN_USERNAME and ADMIN_PASSCODE in Settings → Secrets for permanent access).'
-                : 'Sign in with your Admin Log username and password to edit the entire website, images, text, flats, and uploads.'}
+              Restricted owner sign-in. Enter your configured Admin Username and Admin Passcode to manage the website.
             </p>
           </div>
+
+          {!authConfigured && (
+            <div className="p-3.5 rounded-lg bg-amber-50 border border-amber-200 text-amber-900 text-xs leading-relaxed">
+              Owner login requires{' '}
+              {!hasEnvUsername && !hasEnvPasscode ? (
+                <>
+                  <strong>ADMIN_USERNAME</strong> and <strong>ADMIN_PASSCODE</strong>
+                </>
+              ) : !hasEnvUsername ? (
+                <strong>ADMIN_USERNAME</strong>
+              ) : (
+                <strong>ADMIN_PASSCODE</strong>
+              )}{' '}
+              to be set in <strong>Settings → Secrets</strong>. Creating new usernames on this page is disabled.
+            </div>
+          )}
 
           {loginError && (
             <div className="p-3 rounded-lg bg-red-50 border border-red-200 text-red-800 text-xs">
@@ -880,110 +790,43 @@ export default function AdminDashboard() {
             </div>
           )}
 
-          {isUnclaimed ? (
-            <form onSubmit={handleSetupCredentials} className="space-y-4">
-              <div>
-                <label className="text-xs font-semibold text-[#1C1E1C] block mb-1">
-                  {hasEnvPasscode ? 'Choose Admin Username *' : 'Create Username *'}
-                </label>
-                <input
-                  type="text"
-                  required
-                  minLength={3}
-                  maxLength={60}
-                  autoComplete="username"
-                  placeholder="e.g., octa_admin"
-                  value={usernameInput}
-                  onChange={(e) => setUsernameInput(e.target.value)}
-                  className="w-full px-3.5 py-2.5 rounded-lg border border-[#E4DDD3] text-sm"
-                />
-              </div>
-
-              <div>
-                <label className="text-xs font-semibold text-[#1C1E1C] block mb-1">
-                  {hasEnvPasscode
-                    ? 'Enter Configured ADMIN_PASSCODE *'
-                    : 'Create Password * (min 8 chars)'}
-                </label>
-                <input
-                  type="password"
-                  required
-                  minLength={hasEnvPasscode ? 1 : 8}
-                  maxLength={128}
-                  autoComplete="new-password"
-                  placeholder={hasEnvPasscode ? 'Enter your secret passcode' : 'Minimum 8 characters'}
-                  value={passwordInput}
-                  onChange={(e) => setPasswordInput(e.target.value)}
-                  className="w-full px-3.5 py-2.5 rounded-lg border border-[#E4DDD3] text-sm"
-                />
-              </div>
-
-              {!hasEnvPasscode && (
-                <div>
-                  <label className="text-xs font-semibold text-[#1C1E1C] block mb-1">
-                    Confirm Password *
-                  </label>
-                  <input
-                    type="password"
-                    required
-                    minLength={8}
-                    maxLength={128}
-                    autoComplete="new-password"
-                    placeholder="Re-enter password"
-                    value={passwordConfirmInput}
-                    onChange={(e) => setPasswordConfirmInput(e.target.value)}
-                    className="w-full px-3.5 py-2.5 rounded-lg border border-[#E4DDD3] text-sm"
-                  />
-                </div>
-              )}
-
-              <button
-                type="submit"
-                disabled={loginBusy}
-                className="w-full py-3 px-4 rounded-lg bg-[#1C1E1C] hover:bg-[#B68D40] text-white font-medium text-sm transition-colors cursor-pointer disabled:opacity-60"
-              >
-                {loginBusy ? 'Creating Login...' : 'Create Login & Open Admin Log'}
-              </button>
-            </form>
-          ) : (
-            <form onSubmit={handleLogin} className="space-y-4">
-              <div>
-                <label className="text-xs font-semibold text-[#1C1E1C] block mb-1">
-                  Username *
-                </label>
-                <input
-                  type="text"
-                  required
-                  autoComplete="username"
-                  placeholder="Enter admin username"
-                  value={usernameInput}
-                  onChange={(e) => setUsernameInput(e.target.value)}
-                  className="w-full px-3.5 py-2.5 rounded-lg border border-[#E4DDD3] text-sm"
-                />
-              </div>
-              <div>
-                <label className="text-xs font-semibold text-[#1C1E1C] block mb-1">
-                  Password *
-                </label>
-                <input
-                  type="password"
-                  required
-                  autoComplete="current-password"
-                  placeholder="Enter admin password"
-                  value={passwordInput}
-                  onChange={(e) => setPasswordInput(e.target.value)}
-                  className="w-full px-3.5 py-2.5 rounded-lg border border-[#E4DDD3] text-sm"
-                />
-              </div>
-              <button
-                type="submit"
-                disabled={loginBusy}
-                className="w-full py-3 px-4 rounded-lg bg-[#1C1E1C] hover:bg-[#B68D40] text-white font-medium text-sm transition-colors cursor-pointer disabled:opacity-60"
-              >
-                {loginBusy ? 'Signing In...' : 'Sign In to Admin Log'}
-              </button>
-            </form>
-          )}
+          <form onSubmit={handleLogin} className="space-y-4">
+            <div>
+              <label className="text-xs font-semibold text-[#1C1E1C] block mb-1">
+                Admin Username *
+              </label>
+              <input
+                type="text"
+                required
+                autoComplete="username"
+                placeholder="Enter your admin username"
+                value={usernameInput}
+                onChange={(e) => setUsernameInput(e.target.value)}
+                className="w-full px-3.5 py-2.5 rounded-lg border border-[#E4DDD3] text-sm"
+              />
+            </div>
+            <div>
+              <label className="text-xs font-semibold text-[#1C1E1C] block mb-1">
+                Admin Passcode *
+              </label>
+              <input
+                type="password"
+                required
+                autoComplete="current-password"
+                placeholder="Enter your admin passcode"
+                value={passwordInput}
+                onChange={(e) => setPasswordInput(e.target.value)}
+                className="w-full px-3.5 py-2.5 rounded-lg border border-[#E4DDD3] text-sm"
+              />
+            </div>
+            <button
+              type="submit"
+              disabled={loginBusy || !authConfigured}
+              className="w-full py-3 px-4 rounded-lg bg-[#1C1E1C] hover:bg-[#B68D40] text-white font-medium text-sm transition-colors cursor-pointer disabled:opacity-60"
+            >
+              {loginBusy ? 'Signing In...' : 'Sign In to Admin Log'}
+            </button>
+          </form>
         </div>
       </div>
     );
@@ -1032,21 +875,6 @@ export default function AdminDashboard() {
               </span>
             )}
 
-            {authMode === 'claimed' && (
-              <button
-                type="button"
-                onClick={() => {
-                  setChangeCredsMsg('');
-                  setCurrUsernameInput(loggedInUsername);
-                  setShowChangeCredsModal(true);
-                }}
-                className="inline-flex items-center gap-1.5 text-xs px-3 py-2 rounded-lg bg-white/10 hover:bg-white/20 transition-colors cursor-pointer whitespace-nowrap"
-              >
-                <KeyRound className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">Change Login</span>
-              </button>
-            )}
-
             <button
               type="button"
               onClick={() => setPortalToken(null)}
@@ -1078,89 +906,7 @@ export default function AdminDashboard() {
         </div>
       )}
 
-      {/* Change Admin Log Credentials Modal */}
-      {showChangeCredsModal && (
-        <div className="fixed inset-0 z-50 bg-[#1C1E1C]/70 flex items-center justify-center p-4">
-          <form
-            onSubmit={handleChangeCredentials}
-            className="bg-white rounded-2xl border border-[#E4DDD3] p-6 max-w-sm w-full space-y-4"
-          >
-            <h3 className="font-serif text-2xl text-[#1C1E1C]">Update Admin Log Login</h3>
-            {changeCredsMsg && (
-              <div className="p-2.5 rounded-lg bg-red-50 border border-red-200 text-red-800 text-xs">
-                {changeCredsMsg}
-              </div>
-            )}
-            <div>
-              <label className="text-xs font-semibold text-[#1C1E1C] block mb-1">
-                Current Username
-              </label>
-              <input
-                type="text"
-                required
-                value={currUsernameInput}
-                onChange={(e) => setCurrUsernameInput(e.target.value)}
-                className="w-full px-3 py-2 rounded-lg border border-[#E4DDD3] text-sm"
-              />
-            </div>
-            <div>
-              <label className="text-xs font-semibold text-[#1C1E1C] block mb-1">
-                Current Password
-              </label>
-              <input
-                type="password"
-                required
-                value={currPassInput}
-                onChange={(e) => setCurrPassInput(e.target.value)}
-                className="w-full px-3 py-2 rounded-lg border border-[#E4DDD3] text-sm"
-              />
-            </div>
-            <div>
-              <label className="text-xs font-semibold text-[#1C1E1C] block mb-1">
-                New Username (leave blank to keep current)
-              </label>
-              <input
-                type="text"
-                minLength={3}
-                maxLength={60}
-                value={newUsernameInput}
-                onChange={(e) => setNewUsernameInput(e.target.value)}
-                className="w-full px-3 py-2 rounded-lg border border-[#E4DDD3] text-sm"
-              />
-            </div>
-            {!hasEnvPasscode && (
-              <div>
-                <label className="text-xs font-semibold text-[#1C1E1C] block mb-1">
-                  New Password (min 8 chars, optional)
-                </label>
-                <input
-                  type="password"
-                  minLength={8}
-                  maxLength={128}
-                  value={newPassInput}
-                  onChange={(e) => setNewPassInput(e.target.value)}
-                  className="w-full px-3 py-2 rounded-lg border border-[#E4DDD3] text-sm"
-                />
-              </div>
-            )}
-            <div className="flex justify-end gap-2.5 pt-2">
-              <button
-                type="button"
-                onClick={() => setShowChangeCredsModal(false)}
-                className="px-4 py-2 rounded-lg border border-[#E4DDD3] text-xs font-medium text-[#1C1E1C] cursor-pointer"
-              >
-                Cancel
-              </button>
-              <button
-                type="submit"
-                className="px-4 py-2 rounded-lg bg-[#1C1E1C] hover:bg-[#B68D40] text-white text-xs font-medium cursor-pointer"
-              >
-                Save Credentials
-              </button>
-            </div>
-          </form>
-        </div>
-      )}
+
 
       {/* Delete Confirmation Dialog */}
       {confirmDelete && (

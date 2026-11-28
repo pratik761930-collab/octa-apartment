@@ -1,13 +1,28 @@
 import React from 'react';
 import { Check, MapPinned, Trees } from 'lucide-react';
+import { useLanguage } from '../context/LanguageContext';
 import { useProperty } from '../context/PropertyContext';
+import {
+  getBuildingDisplayFields,
+  getLocalizedSiteContent,
+  translateCommitment,
+  translateNearby
+} from '../data/translations';
+import { ENTRANCE_LOBBY_IMAGE } from '../data/defaults';
+import { IndianLotusCrest } from './IndianArchitectureMotif';
 import SafeImage from './SafeImage';
-import { DEFAULT_SITE_CONTENT, ENTRANCE_LOBBY_IMAGE } from '../data/defaults';
 
 export default function AboutBuilding() {
   const { building } = useProperty();
-  const content = { ...DEFAULT_SITE_CONTENT, ...(building.siteContent || {}) };
+  const { lang } = useLanguage();
+  const content = getLocalizedSiteContent(building, lang);
+  const bDisplay = getBuildingDisplayFields(building, lang);
   const showcaseImage = building.aboutImageUrl || ENTRANCE_LOBBY_IMAGE;
+
+  const localizedCommitments = (building.commitments || []).map((c) =>
+    translateCommitment(c, lang)
+  );
+  const localizedNearby = (building.nearbyPlaces || []).map((n) => translateNearby(n, lang));
 
   return (
     <section id="about" className="py-20 sm:py-24 bg-[#FAF9F6]">
@@ -17,24 +32,29 @@ export default function AboutBuilding() {
           <div className="lg:col-span-6 flex flex-col justify-between space-y-8">
             <div className="space-y-5">
               <p className="text-sm font-medium text-[#936F2D]">
-                {content.aboutEyebrow} · {building.buildingName}
+                {content.aboutEyebrow} · {bDisplay.buildingName}
               </p>
               <h2 className="font-serif text-3xl sm:text-5xl text-[#1C1E1C] leading-tight text-balance">
-                {building.aboutHeadline || building.buildingName}
+                {bDisplay.aboutHeadline || bDisplay.buildingName}
               </h2>
               <div className="text-[#4F524F] text-base leading-relaxed whitespace-pre-line">
-                {building.aboutDescription}
+                {bDisplay.aboutDescription}
               </div>
+              <p className="text-xs font-medium text-[#936F2D] pt-1">
+                {lang === 'hi'
+                  ? 'शून्य ब्रोकरेज · पारदर्शी मासिक किराया · परिवार के लिए शांत व सुरक्षित परिसर'
+                  : 'Zero Brokerage · Transparent Monthly Rent · Family-Friendly Indian Residential Living'}
+              </p>
             </div>
 
             {/* Our Commitment */}
-            {building.commitments && building.commitments.length > 0 && (
+            {localizedCommitments.length > 0 && (
               <div className="border-t border-[#E4DDD3] pt-6">
                 <h3 className="font-serif text-2xl text-[#1C1E1C] mb-4">
                   {content.commitmentsHeading}
                 </h3>
                 <div className="grid sm:grid-cols-2 gap-4">
-                  {building.commitments.map((item, idx) => (
+                  {localizedCommitments.map((item, idx) => (
                     <div key={idx} className="flex items-start gap-2.5">
                       <Check
                         className="w-4 h-4 shrink-0 mt-1"
@@ -65,7 +85,7 @@ export default function AboutBuilding() {
                     {content.environmentHeading}
                   </h3>
                   <p className="text-sm text-[#4F524F] mt-1 leading-relaxed">
-                    {building.environmentNote}
+                    {bDisplay.environmentNote}
                   </p>
                 </div>
               </div>
@@ -80,7 +100,7 @@ export default function AboutBuilding() {
                     {content.locationCardHeading}
                   </h3>
                   <p className="text-sm text-[#4F524F] mt-1 leading-relaxed">
-                    {building.fullAddress}
+                    {bDisplay.fullAddress}
                   </p>
                 </div>
               </div>
@@ -92,18 +112,19 @@ export default function AboutBuilding() {
             <div className="h-64 sm:h-72 overflow-hidden bg-[#F3EFEA] shrink-0">
               <SafeImage
                 src={showcaseImage}
-                alt={`${building.buildingName} entrance lobby`}
+                alt={`${bDisplay.buildingName} entrance lobby`}
                 className="w-full h-full object-cover"
               />
             </div>
 
             <div className="p-6 sm:p-8 flex-1 flex flex-col justify-between">
               <div>
+                <IndianLotusCrest className="mb-5" />
                 <h3 className="font-serif text-2xl sm:text-3xl text-[#1C1E1C] mb-5">
                   {content.nearbyHeading}
                 </h3>
                 <div className="divide-y divide-[#E4DDD3] border-t border-[#E4DDD3]">
-                  {(building.nearbyPlaces || []).map((place, idx) => (
+                  {localizedNearby.map((place, idx) => (
                     <div key={idx} className="py-3.5">
                       <h4 className="font-sans text-xs font-semibold text-[#936F2D] mb-1">
                         {place.category}

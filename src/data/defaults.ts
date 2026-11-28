@@ -25,25 +25,25 @@ export const THEME_ACCENT_PALETTES: Record<
   { label: string; accent: string; accentDark: string; accentLight: string }
 > = {
   gold: {
-    label: 'Warm Gold (Default)',
+    label: 'Temple Brass Gold (Default)',
     accent: '#B68D40',
     accentDark: '#936F2D',
     accentLight: '#D4B475'
   },
   emerald: {
-    label: 'Heritage Emerald',
+    label: 'Meenakari Emerald',
     accent: '#2F5D50',
     accentDark: '#23463C',
     accentLight: '#73A697'
   },
   terracotta: {
-    label: 'Warm Terracotta',
+    label: 'Jaipur Terracotta',
     accent: '#A65D43',
     accentDark: '#874832',
     accentLight: '#D18E76'
   },
   slate: {
-    label: 'Architectural Slate',
+    label: 'Sandstone & Slate',
     accent: '#3B4D61',
     accentDark: '#2A3847',
     accentLight: '#8CA3BC'

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import Navbar from '../components/Navbar';
 import Hero from '../components/Hero';
 import AboutBuilding from '../components/AboutBuilding';
@@ -12,17 +12,27 @@ import FaqSection from '../components/FaqSection';
 import EnquiryForm from '../components/EnquiryForm';
 import Footer from '../components/Footer';
 import WhatsAppFloat from '../components/WhatsAppFloat';
+import { useLanguage } from '../context/LanguageContext';
 import { useProperty } from '../context/PropertyContext';
 import { DEFAULT_SECTION_VISIBILITY } from '../data/defaults';
+import { getLocalizedSiteContent } from '../data/translations';
 import type { FlatListing } from '../types/property';
 
 export default function HomePage() {
   const { building } = useProperty();
+  const { lang } = useLanguage();
   const [selectedFlat, setSelectedFlat] = useState<FlatListing | null>(null);
   const visibility = {
     ...DEFAULT_SECTION_VISIBILITY,
     ...(building.sectionVisibility || {})
   };
+
+  useEffect(() => {
+    const localized = getLocalizedSiteContent(building, lang);
+    if (localized.pageTitle) {
+      document.title = localized.pageTitle;
+    }
+  }, [building, lang]);
 
   const handleSelectFlat = (flat: FlatListing) => {
     setSelectedFlat(flat);
