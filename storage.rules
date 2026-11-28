@@ -1,0 +1,21 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    function isAdmin() {
+      return request.auth != null && request.auth.token.email_verified == true && (
+        request.auth.token.email == 'pratikumar9119@gmail.com' ||
+        firestore.exists(/databases/(default)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    match /{allPaths=**} {
+      allow read: if true;
+      allow write: if isAdmin()
+        && request.resource.size < 50 * 1024 * 1024
+        && !request.resource.contentType.matches('text/html.*')
+        && !request.resource.contentType.matches('application/javascript.*')
+        && !request.resource.contentType.matches('text/javascript.*')
+        && !request.resource.contentType.matches('image/svg\\+xml.*');
+    }
+  }
+}

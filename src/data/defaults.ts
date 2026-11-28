@@ -1,0 +1,304 @@
+import type {
+  AmenityItem,
+  BuildingProfile,
+  FlatListing,
+  GalleryCategory,
+  GalleryPhoto,
+  SectionVisibility,
+  SiteContentConfig,
+  ThemeAccentPreset
+} from '../types/property';
+
+export const HERO_EXTERIOR_IMAGE = '/src/assets/images/hero_apartment_exterior_1795866905453.jpg';
+export const LIVING_ROOM_IMAGE = '/src/assets/images/flat_living_room_1795866905356.jpg';
+export const MASTER_BEDROOM_IMAGE = '/src/assets/images/flat_master_bedroom_1795866905755.jpg';
+export const MODULAR_KITCHEN_IMAGE = '/src/assets/images/flat_modular_kitchen_1795866905672.jpg';
+export const BALCONY_LOUNGE_IMAGE = '/src/assets/images/flat_balcony_lounge_1795866905492.jpg';
+export const ENTRANCE_LOBBY_IMAGE = '/src/assets/images/building_entrance_lobby_1795866905731.jpg';
+
+export const DEFAULT_WHATSAPP_MESSAGE =
+  'Hello, I found OCTA APARTMENT website and would like to enquire about renting a flat. Please share the available options.';
+
+export const THEME_ACCENT_PALETTES: Record<
+  ThemeAccentPreset,
+  { label: string; accent: string; accentDark: string; accentLight: string }
+> = {
+  gold: {
+    label: 'Warm Gold (Default)',
+    accent: '#B68D40',
+    accentDark: '#936F2D',
+    accentLight: '#D4B475'
+  },
+  emerald: {
+    label: 'Heritage Emerald',
+    accent: '#2F5D50',
+    accentDark: '#23463C',
+    accentLight: '#73A697'
+  },
+  terracotta: {
+    label: 'Warm Terracotta',
+    accent: '#A65D43',
+    accentDark: '#874832',
+    accentLight: '#D18E76'
+  },
+  slate: {
+    label: 'Architectural Slate',
+    accent: '#3B4D61',
+    accentDark: '#2A3847',
+    accentLight: '#8CA3BC'
+  }
+};
+
+export const DEFAULT_SECTION_VISIBILITY: SectionVisibility = {
+  about: true,
+  flats: true,
+  amenities: true,
+  gallery: true,
+  uploads: true,
+  location: true,
+  contact: true
+};
+
+export const DEFAULT_SITE_CONTENT: SiteContentConfig = {
+  announcementEnabled: false,
+  announcementText: 'Flat 901 (2.5 BHK) is open now for direct monthly lease.',
+  announcementLinkText: 'Enquire Now',
+  announcementLinkHref: '#contact',
+  navAboutLabel: 'About',
+  navFlatsLabel: 'Flats',
+  navGalleryLabel: 'Gallery',
+  navLocationLabel: 'Location',
+  navCtaLabel: 'Schedule Visit',
+  heroHeadline: 'Find Your Next Home With Us.',
+  heroSubtitle: 'Comfortable living, thoughtfully designed for you.',
+  heroPrimaryCtaLabel: 'Explore Available Flats',
+  heroSecondaryCtaLabel: 'Contact Us',
+  factLabel1: 'Building Height',
+  factLabel2: 'Total Residences',
+  factLabel3: 'Units Open Now',
+  factLabel4: 'Rent Schedule',
+  aboutEyebrow: 'About Us',
+  commitmentsHeading: 'Our Commitment',
+  environmentHeading: 'Residential Environment',
+  locationCardHeading: 'Building Location',
+  nearbyHeading: 'Nearby Conveniences & Delivery Apps',
+  flatsEyebrow: 'Residences',
+  flatsHeading: 'Available Flats for Rent',
+  flatsSubtitle:
+    'Monthly rental homes at OCTA APARTMENT with transparent terms and direct owner communication.',
+  amenitiesEyebrow: 'Building Facilities',
+  amenitiesHeading: 'Amenities & Everyday Comforts',
+  amenitiesSubtitle:
+    'Essential facilities and local conveniences available to residents at OCTA APARTMENT.',
+  galleryEyebrow: 'Visual Tour',
+  galleryHeading: 'Property Photo Gallery',
+  uploadsEyebrow: 'Downloads & Media',
+  uploadsHeading: 'Documents, Brochures & Videos',
+  uploadsSubtitle:
+    'Download floor plans, rental details, or watch property media shared by the building owner.',
+  locationEyebrow: 'Location & Connectivity',
+  locationHeading: 'Well-Connected Neighbourhood',
+  mapShareLabel: 'Open Location on Google Maps',
+  contactEyebrow: 'Direct Owner Contact',
+  contactHeading: 'Enquire or Schedule a Visit',
+  contactSubtitle:
+    'Share your requirements and expected move-in date. The property owner will get in touch directly.',
+  whatsappButtonLabel: 'WhatsApp Us',
+  whatsappMessage: DEFAULT_WHATSAPP_MESSAGE,
+  footerNote: 'Direct Residential Leasing.'
+};
+
+export const GALLERY_CATEGORIES: GalleryCategory[] = [
+  'Building Exterior',
+  'Living Rooms',
+  'Bedrooms',
+  'Kitchens',
+  'Bathrooms',
+  'Balconies',
+  'Common Areas'
+];
+
+export const DEFAULT_AMENITIES: AmenityItem[] = [
+  {
+    key: 'water',
+    label: '24/7 Water Supply',
+    description: 'Continuous water availability throughout the building.',
+    enabled: true
+  },
+  {
+    key: 'power',
+    label: 'Electricity Support',
+    description: 'Reliable power connectivity for everyday residential comfort.',
+    enabled: true
+  },
+  {
+    key: 'parking',
+    label: 'Resident Parking',
+    description: 'Convenient parking access within the building premises.',
+    enabled: true
+  },
+  {
+    key: 'balcony',
+    label: 'Open Ventilation & Balconies',
+    description: 'Thoughtfully laid out rooms with natural light and fresh air.',
+    enabled: true
+  },
+  {
+    key: 'transport',
+    label: '24-Hour Main Road Bus Access',
+    description: 'Round-the-clock bus transport connectivity right along the road.',
+    enabled: true
+  },
+  {
+    key: 'delivery',
+    label: 'Instant Minutes Delivery Access',
+    description: 'Serviceable by Blinkit, Zomato, JioMart, Omsent, and Flipkart Minutes.',
+    enabled: true
+  }
+];
+
+export const DEFAULT_BUILDING: BuildingProfile = {
+  isPlaceholder: false,
+  buildingName: 'OCTA APARTMENT',
+  tagline: '5 Floor Residential Building · Saharsa',
+  locationShort: 'Bypass Road, Simraha, Saharsa 852202',
+  fullAddress: 'OCTA APARTMENT, Bypass Road, Simraha, Saharsa, Bihar 852202',
+  aboutHeadline: 'More Than Just a Place to Live — A Place to Belong.',
+  aboutDescription:
+    'We believe that a home is more than four walls; it is where comfort meets convenience, where everyday moments become lasting memories, and where you feel truly at ease.\n\nOur residential property is designed to offer a comfortable, welcoming and peaceful living experience. With thoughtfully maintained spaces, essential amenities and a convenient location, we aim to make everyday life easier for our residents.\n\nWhether you are a family looking for a place to settle, a working professional seeking convenience, or someone searching for a comfortable new beginning, we want to help you find a place that feels like home.\n\nYour comfort matters. Your home starts here. We look forward to welcoming you.',
+  totalFloors: '5 Floor Building',
+  totalApartments: '08 Residences',
+  unitsOpenDisplay: '02 Available',
+  paymentModel: 'Monthly Paying · Direct Lease',
+  environmentNote:
+    'A welcoming residential atmosphere designed for families and working professionals seeking comfort and peace of mind.',
+  availableApps: 'Blinkit, Zomato, JioMart, Omsent, Flipkart Minutes',
+  leasingWhatsApp: '917250663886',
+  leasingPhoneDisplay: '+91 72506 63886',
+  heroImageUrl: HERO_EXTERIOR_IMAGE,
+  aboutImageUrl: ENTRANCE_LOBBY_IMAGE,
+  mapEmbedUrl:
+    'https://www.google.com/maps?q=OCTA+APARTMENT,+Bypass+Road,+Simraha,+Saharsa+852202&output=embed',
+  mapShareUrl: 'https://share.google/SiAExYkhQvwvIbYkg',
+  themeAccent: 'gold',
+  siteContent: DEFAULT_SITE_CONTENT,
+  sectionVisibility: DEFAULT_SECTION_VISIBILITY,
+  customSections: [],
+  commitments: [
+    {
+      title: 'Comfortable Living',
+      description: 'Spaces designed for everyday comfort.'
+    },
+    {
+      title: 'Trust & Transparency',
+      description: 'Clear rental information and honest communication.'
+    },
+    {
+      title: 'Convenience',
+      description: 'Easy access to nearby essential facilities.'
+    },
+    {
+      title: 'A Welcoming Environment',
+      description: 'A residential atmosphere where you can feel at home.'
+    }
+  ],
+  nearbyPlaces: [
+    {
+      category: 'Nearby Schools & College',
+      details:
+        'Bapu Bal Vikas Vidyalaya Saharsa, DAV Public School Saharsa, St. Xavious Public School Saharsa, Buddha Public School Saharsa, B.S. College Saharsa'
+    },
+    {
+      category: 'Nearby Hospitals & Clinics',
+      details:
+        'Swaraj Hospital Saharsa, Kaushik Hospital (Dr. H.S. Thakur, Dr. Preeti Mishra)'
+    },
+    {
+      category: 'Nearby Markets',
+      details: 'Sitaram Chowk, Islamia Chowk, Bhavishah Chowk, Hatiya Gachi, Saharsa'
+    },
+    {
+      category: 'Public Transport',
+      details: '24-hour bus service moving through the road'
+    },
+    {
+      category: 'Available Minutes & Delivery Apps',
+      details: 'Blinkit, Zomato, JioMart, Omsent, Flipkart Minutes'
+    }
+  ],
+  amenities: DEFAULT_AMENITIES
+};
+
+export const SAMPLE_FLATS_TEMPLATE: Omit<FlatListing, 'id'>[] = [
+  {
+    flatNumber: '901',
+    showFlatNumberPublicly: true,
+    configurationLabel: '2.5 BHK',
+    bedrooms: 2,
+    bathrooms: 2,
+    carpetAreaSqFt: 0,
+    monthlyRent: 8000,
+    securityDeposit: 0,
+    floorNumber: '1st Floor',
+    furnishingStatus: 'Semi-Furnished',
+    availabilityStatus: 'Available',
+    description:
+      'Spacious 2.5 BHK flat featuring 2 big bedrooms and 2 bathrooms on the 1st floor, semi-furnished with monthly rent payment.',
+    photos: [LIVING_ROOM_IMAGE, MASTER_BEDROOM_IMAGE, MODULAR_KITCHEN_IMAGE]
+  },
+  {
+    flatNumber: 'Unit 02',
+    showFlatNumberPublicly: false,
+    configurationLabel: '2nd Unit Open',
+    bedrooms: 2,
+    bathrooms: 2,
+    carpetAreaSqFt: 0,
+    monthlyRent: 0,
+    securityDeposit: 0,
+    floorNumber: 'Contact for Floor',
+    furnishingStatus: 'Semi-Furnished',
+    availabilityStatus: 'Available',
+    description:
+      'Second available unit at OCTA APARTMENT. Contact the owner directly for layout details, monthly rent, and visit scheduling.',
+    photos: [BALCONY_LOUNGE_IMAGE, LIVING_ROOM_IMAGE]
+  }
+];
+
+export const DEFAULT_GALLERY_PLACEHOLDERS: GalleryPhoto[] = [
+  {
+    id: 'sample-exterior',
+    category: 'Building Exterior',
+    caption: 'OCTA APARTMENT exterior view',
+    url: HERO_EXTERIOR_IMAGE
+  },
+  {
+    id: 'sample-living',
+    category: 'Living Rooms',
+    caption: 'Spacious living room interior',
+    url: LIVING_ROOM_IMAGE
+  },
+  {
+    id: 'sample-bedroom',
+    category: 'Bedrooms',
+    caption: 'Large bedroom with natural daylight',
+    url: MASTER_BEDROOM_IMAGE
+  },
+  {
+    id: 'sample-kitchen',
+    category: 'Kitchens',
+    caption: 'Functional modern kitchen',
+    url: MODULAR_KITCHEN_IMAGE
+  },
+  {
+    id: 'sample-balcony',
+    category: 'Balconies',
+    caption: 'Private ventilated balcony',
+    url: BALCONY_LOUNGE_IMAGE
+  },
+  {
+    id: 'sample-lobby',
+    category: 'Common Areas',
+    caption: 'Building entrance and common area',
+    url: ENTRANCE_LOBBY_IMAGE
+  }
+];

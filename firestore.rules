@@ -1,0 +1,264 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Connection check doc
+    match /test/connection {
+      allow get: if true;
+    }
+
+    // Reusable Primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && (
+        request.auth.token.email == 'pratikumar9119@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function validStr(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isValidBuildingProfile(data) {
+      return data.keys().hasAll([
+          'buildingName', 'locationShort', 'fullAddress',
+          'aboutDescription', 'totalFloors', 'totalApartments'
+        ])
+        && data.keys().hasOnly([
+          'buildingName', 'tagline', 'locationShort', 'fullAddress',
+          'aboutHeadline', 'aboutDescription', 'totalFloors', 'totalApartments',
+          'unitsOpenDisplay', 'paymentModel', 'environmentNote', 'availableApps',
+          'leasingWhatsApp', 'leasingPhoneDisplay', 'heroImageUrl', 'aboutImageUrl',
+          'mapEmbedUrl', 'mapShareUrl', 'themeAccent', 'siteContent',
+          'sectionVisibility', 'customSections',
+          'commitments', 'nearbyPlaces', 'amenities', 'updatedAt'
+        ])
+        && validStr(data.buildingName, 2, 120)
+        && (!('tagline' in data) || validStr(data.tagline, 0, 120))
+        && validStr(data.locationShort, 2, 140)
+        && validStr(data.fullAddress, 5, 300)
+        && (!('aboutHeadline' in data) || validStr(data.aboutHeadline, 0, 200))
+        && validStr(data.aboutDescription, 10, 3000)
+        && validStr(data.totalFloors, 1, 40)
+        && validStr(data.totalApartments, 1, 40)
+        && (!('unitsOpenDisplay' in data) || validStr(data.unitsOpenDisplay, 0, 40))
+        && (!('paymentModel' in data) || validStr(data.paymentModel, 0, 60))
+        && (!('environmentNote' in data) || validStr(data.environmentNote, 0, 500))
+        && (!('availableApps' in data) || validStr(data.availableApps, 0, 300))
+        && (!('leasingWhatsApp' in data) || validStr(data.leasingWhatsApp, 0, 20))
+        && (!('leasingPhoneDisplay' in data) || validStr(data.leasingPhoneDisplay, 0, 60))
+        && (!('heroImageUrl' in data) || validStr(data.heroImageUrl, 0, 1000))
+        && (!('aboutImageUrl' in data) || validStr(data.aboutImageUrl, 0, 1000))
+        && (!('mapEmbedUrl' in data) || validStr(data.mapEmbedUrl, 0, 1000))
+        && (!('mapShareUrl' in data) || validStr(data.mapShareUrl, 0, 1000))
+        && (!('themeAccent' in data) || validStr(data.themeAccent, 0, 30))
+        && (!('siteContent' in data) || (data.siteContent is map && data.siteContent.keys().size() <= 40))
+        && (!('sectionVisibility' in data) || (data.sectionVisibility is map && data.sectionVisibility.keys().size() <= 15))
+        && (!('customSections' in data) || (data.customSections is list && data.customSections.size() <= 12))
+        && (!('commitments' in data) || (data.commitments is list && data.commitments.size() <= 10))
+        && (!('nearbyPlaces' in data) || (data.nearbyPlaces is list && data.nearbyPlaces.size() <= 12))
+        && (!('amenities' in data) || (data.amenities is list && data.amenities.size() <= 24));
+    }
+
+    function isValidFlatListing(data) {
+      return data.keys().hasAll([
+          'flatNumber', 'showFlatNumberPublicly', 'bedrooms', 'bathrooms',
+          'carpetAreaSqFt', 'monthlyRent', 'securityDeposit',
+          'floorNumber', 'furnishingStatus', 'availabilityStatus'
+        ])
+        && data.keys().hasOnly([
+          'flatNumber', 'showFlatNumberPublicly', 'configurationLabel',
+          'bedrooms', 'bathrooms', 'carpetAreaSqFt', 'monthlyRent', 'securityDeposit',
+          'floorNumber', 'furnishingStatus', 'availabilityStatus',
+          'description', 'photos', 'createdAt', 'updatedAt'
+        ])
+        && validStr(data.flatNumber, 1, 40)
+        && data.showFlatNumberPublicly is bool
+        && (!('configurationLabel' in data) || validStr(data.configurationLabel, 0, 30))
+        && data.bedrooms is number && data.bedrooms >= 1 && data.bedrooms <= 15
+        && data.bathrooms is number && data.bathrooms >= 1 && data.bathrooms <= 15
+        && data.carpetAreaSqFt is number && data.carpetAreaSqFt >= 0 && data.carpetAreaSqFt <= 20000
+        && data.monthlyRent is number && data.monthlyRent >= 0 && data.monthlyRent <= 10000000
+        && data.securityDeposit is number && data.securityDeposit >= 0 && data.securityDeposit <= 50000000
+        && validStr(data.floorNumber, 1, 40)
+        && data.furnishingStatus in ['Unfurnished', 'Semi-Furnished', 'Fully Furnished']
+        && data.availabilityStatus in ['Available', 'Reserved', 'Rented']
+        && (!('description' in data) || validStr(data.description, 0, 1500))
+        && (!('photos' in data) || (
+          data.photos is list && data.photos.size() <= 15 &&
+          (data.photos.size() == 0 || validStr(data.photos[0], 5, 1000))
+        ));
+    }
+
+    function isValidGalleryPhoto(data) {
+      return data.keys().hasAll(['category', 'url', 'createdAt'])
+        && data.keys().hasOnly(['category', 'caption', 'url', 'storagePath', 'mediaType', 'createdAt'])
+        && data.category in [
+          'Building Exterior', 'Living Rooms', 'Bedrooms',
+          'Kitchens', 'Bathrooms', 'Balconies', 'Common Areas'
+        ]
+        && (!('caption' in data) || validStr(data.caption, 0, 160))
+        && validStr(data.url, 5, 1000)
+        && (!('storagePath' in data) || validStr(data.storagePath, 0, 400))
+        && (!('mediaType' in data) || data.mediaType in ['image', 'video']);
+    }
+
+    function isValidUploadedAsset(data) {
+      return data.keys().hasAll([
+          'title', 'fileName', 'fileType', 'mediaKind',
+          'sizeBytes', 'url', 'storageProvider', 'showOnWebsite', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'title', 'description', 'fileName', 'fileType', 'mediaKind',
+          'sizeBytes', 'url', 'storagePath', 'storageProvider', 'showOnWebsite',
+          'createdAt', 'updatedAt'
+        ])
+        && validStr(data.title, 1, 160)
+        && (!('description' in data) || validStr(data.description, 0, 500))
+        && validStr(data.fileName, 1, 200)
+        && validStr(data.fileType, 1, 120)
+        && data.mediaKind in ['image', 'video', 'audio', 'document', 'other']
+        && data.sizeBytes is number && data.sizeBytes >= 0 && data.sizeBytes <= 52428800
+        && validStr(data.url, 5, 1000)
+        && (!('storagePath' in data) || validStr(data.storagePath, 0, 400))
+        && data.storageProvider in ['firebase', 'server', 'external']
+        && data.showOnWebsite is bool;
+    }
+
+    function isValidRentalEnquiry(data) {
+      return data.keys().hasAll([
+          'fullName', 'mobile', 'preferredFlatId', 'preferredFlatLabel',
+          'visitPreference', 'moveInDate', 'status', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'fullName', 'mobile', 'whatsapp', 'preferredFlatId', 'preferredFlatLabel',
+          'visitPreference', 'moveInDate', 'message', 'status', 'createdAt', 'updatedAt'
+        ])
+        && validStr(data.fullName, 2, 100)
+        && validStr(data.mobile, 10, 15)
+        && (!('whatsapp' in data) || validStr(data.whatsapp, 0, 15))
+        && validStr(data.preferredFlatId, 1, 128)
+        && validStr(data.preferredFlatLabel, 1, 120)
+        && data.visitPreference in [
+          'Schedule In-Person Visit',
+          'Request Video Walkthrough',
+          'General Rental Enquiry'
+        ]
+        && validStr(data.moveInDate, 4, 30)
+        && (!('message' in data) || validStr(data.message, 0, 1500))
+        && data.status in ['New', 'Contacted', 'Visit Scheduled', 'Closed'];
+    }
+
+    function isValidPrivateConfig(data) {
+      return data.keys().hasAll(['ownerEmail', 'updatedAt'])
+        && data.keys().hasOnly(['ownerEmail', 'updatedAt'])
+        && validStr(data.ownerEmail, 3, 160);
+    }
+
+    // Admin registry
+    match /admins/{uid} {
+      allow get: if isValidId(uid) && isSignedIn() && (request.auth.uid == uid || isAdmin());
+      allow list: if isAdmin();
+      allow write: if false;
+    }
+
+    // Public building profile & website content
+    match /building/{docId} {
+      allow get: if isValidId(docId);
+      allow list: if true;
+      allow create: if isValidId(docId) && isValidBuildingProfile(incoming()) && isAdmin()
+        && (!('updatedAt' in incoming()) || incoming().updatedAt == request.time);
+      allow update: if isValidId(docId) && isValidBuildingProfile(incoming()) && isAdmin()
+        && incoming().updatedAt == request.time;
+      allow delete: if isValidId(docId) && isAdmin();
+    }
+
+    // Public flats collection
+    match /flats/{flatId} {
+      allow get: if isValidId(flatId);
+      allow list: if true;
+      allow create: if isValidId(flatId) && isValidFlatListing(incoming()) && isAdmin()
+        && incoming().createdAt == request.time
+        && (!('updatedAt' in incoming()) || incoming().updatedAt == request.time);
+      allow update: if isValidId(flatId) && isValidFlatListing(incoming()) && isAdmin()
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if isValidId(flatId) && isAdmin();
+    }
+
+    // Public photo & video gallery
+    match /gallery/{photoId} {
+      allow get: if isValidId(photoId);
+      allow list: if true;
+      allow create: if isValidId(photoId) && isValidGalleryPhoto(incoming()) && isAdmin()
+        && incoming().createdAt == request.time;
+      allow update: if isValidId(photoId) && isValidGalleryPhoto(incoming()) && isAdmin()
+        && incoming().createdAt == existing().createdAt;
+      allow delete: if isValidId(photoId) && isAdmin();
+    }
+
+    // Uploaded media & files library
+    match /uploads/{uploadId} {
+      allow get: if isValidId(uploadId) && (existing().showOnWebsite == true || isAdmin());
+      allow list: if resource.data.showOnWebsite == true || isAdmin();
+      allow create: if isValidId(uploadId) && isValidUploadedAsset(incoming()) && isAdmin()
+        && incoming().createdAt == request.time
+        && (!('updatedAt' in incoming()) || incoming().updatedAt == request.time);
+      allow update: if isValidId(uploadId) && isValidUploadedAsset(incoming()) && isAdmin()
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if isValidId(uploadId) && isAdmin();
+    }
+
+    // Private configuration (PII / notification email)
+    match /privateConfig/{docId} {
+      allow get: if isValidId(docId) && isAdmin();
+      allow list: if isAdmin();
+      allow create, update: if isValidId(docId) && isValidPrivateConfig(incoming()) && isAdmin()
+        && incoming().updatedAt == request.time;
+      allow delete: if isValidId(docId) && isAdmin();
+    }
+
+    // Enquiries (PII isolated to Admins)
+    match /enquiries/{enquiryId} {
+      allow get: if isValidId(enquiryId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(enquiryId)
+        && isValidRentalEnquiry(incoming())
+        && incoming().status == 'New'
+        && incoming().createdAt == request.time;
+      allow update: if isValidId(enquiryId)
+        && isValidRentalEnquiry(incoming())
+        && isAdmin()
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+      allow delete: if isValidId(enquiryId) && isAdmin();
+    }
+  }
+}

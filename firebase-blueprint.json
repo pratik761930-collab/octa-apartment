@@ -1,0 +1,217 @@
+{
+  "entities": {
+    "BuildingProfile": {
+      "title": "BuildingProfile",
+      "description": "Public profile, neighbourhood info, and verified amenities of OCTA APARTMENT.",
+      "type": "object",
+      "properties": {
+        "buildingName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "tagline": { "type": "string", "minLength": 0, "maxLength": 120 },
+        "locationShort": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "fullAddress": { "type": "string", "minLength": 5, "maxLength": 300 },
+        "aboutHeadline": { "type": "string", "minLength": 0, "maxLength": 200 },
+        "aboutDescription": { "type": "string", "minLength": 10, "maxLength": 3000 },
+        "totalFloors": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "totalApartments": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "unitsOpenDisplay": { "type": "string", "minLength": 0, "maxLength": 40 },
+        "paymentModel": { "type": "string", "minLength": 0, "maxLength": 60 },
+        "environmentNote": { "type": "string", "minLength": 0, "maxLength": 500 },
+        "availableApps": { "type": "string", "minLength": 0, "maxLength": 300 },
+        "leasingWhatsApp": { "type": "string", "minLength": 0, "maxLength": 20 },
+        "leasingPhoneDisplay": { "type": "string", "minLength": 0, "maxLength": 60 },
+        "heroImageUrl": { "type": "string", "minLength": 0, "maxLength": 1000 },
+        "aboutImageUrl": { "type": "string", "minLength": 0, "maxLength": 1000 },
+        "mapEmbedUrl": { "type": "string", "minLength": 0, "maxLength": 1000 },
+        "mapShareUrl": { "type": "string", "minLength": 0, "maxLength": 1000 },
+        "themeAccent": { "type": "string", "minLength": 0, "maxLength": 30 },
+        "siteContent": { "type": "object", "description": "Editable website headings, subtitles, CTAs, banner, and footer copy." },
+        "sectionVisibility": { "type": "object", "description": "Boolean visibility flags for major homepage sections." },
+        "customSections": { "type": "array" },
+        "commitments": { "type": "array" },
+        "nearbyPlaces": { "type": "array" },
+        "amenities": { "type": "array" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["buildingName", "locationShort", "fullAddress", "aboutDescription", "totalFloors", "totalApartments"]
+    },
+    "FlatListing": {
+      "title": "FlatListing",
+      "description": "Individual residential flat specification, rent, deposit, photos, and availability status.",
+      "type": "object",
+      "properties": {
+        "flatNumber": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "showFlatNumberPublicly": { "type": "boolean" },
+        "configurationLabel": { "type": "string", "minLength": 0, "maxLength": 30 },
+        "bedrooms": { "type": "number" },
+        "bathrooms": { "type": "number" },
+        "carpetAreaSqFt": { "type": "number" },
+        "monthlyRent": { "type": "number" },
+        "securityDeposit": { "type": "number" },
+        "floorNumber": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "furnishingStatus": {
+          "type": "string",
+          "enum": ["Unfurnished", "Semi-Furnished", "Fully Furnished"]
+        },
+        "availabilityStatus": {
+          "type": "string",
+          "enum": ["Available", "Reserved", "Rented"]
+        },
+        "description": { "type": "string", "minLength": 0, "maxLength": 1500 },
+        "photos": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "flatNumber",
+        "showFlatNumberPublicly",
+        "bedrooms",
+        "bathrooms",
+        "carpetAreaSqFt",
+        "monthlyRent",
+        "securityDeposit",
+        "floorNumber",
+        "furnishingStatus",
+        "availabilityStatus"
+      ]
+    },
+    "GalleryPhoto": {
+      "title": "GalleryPhoto",
+      "description": "Categorized architectural, interior photograph, or video walkthrough of the apartment building.",
+      "type": "object",
+      "properties": {
+        "category": {
+          "type": "string",
+          "enum": [
+            "Building Exterior",
+            "Living Rooms",
+            "Bedrooms",
+            "Kitchens",
+            "Bathrooms",
+            "Balconies",
+            "Common Areas"
+          ]
+        },
+        "caption": { "type": "string", "minLength": 0, "maxLength": 160 },
+        "url": { "type": "string", "minLength": 5, "maxLength": 1000 },
+        "storagePath": { "type": "string", "minLength": 0, "maxLength": 400 },
+        "mediaType": { "type": "string", "enum": ["image", "video"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["category", "url", "createdAt"]
+    },
+    "RentalEnquiry": {
+      "title": "RentalEnquiry",
+      "description": "Prospective tenant rental enquiry or property visit request.",
+      "type": "object",
+      "properties": {
+        "fullName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "mobile": { "type": "string", "minLength": 10, "maxLength": 15 },
+        "whatsapp": { "type": "string", "minLength": 0, "maxLength": 15 },
+        "preferredFlatId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "preferredFlatLabel": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "visitPreference": {
+          "type": "string",
+          "enum": [
+            "Schedule In-Person Visit",
+            "Request Video Walkthrough",
+            "General Rental Enquiry"
+          ]
+        },
+        "moveInDate": { "type": "string", "minLength": 4, "maxLength": 30 },
+        "message": { "type": "string", "minLength": 0, "maxLength": 1500 },
+        "status": {
+          "type": "string",
+          "enum": ["New", "Contacted", "Visit Scheduled", "Closed"]
+        },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "fullName",
+        "mobile",
+        "preferredFlatId",
+        "preferredFlatLabel",
+        "visitPreference",
+        "moveInDate",
+        "status",
+        "createdAt"
+      ]
+    },
+    "PrivateConfig": {
+      "title": "PrivateConfig",
+      "description": "Private owner notification settings restricted strictly to admins.",
+      "type": "object",
+      "properties": {
+        "ownerEmail": { "type": "string", "minLength": 3, "maxLength": 160 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerEmail", "updatedAt"]
+    },
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Authorized building administrator UID marker.",
+      "type": "object",
+      "properties": {
+        "role": { "type": "string", "minLength": 2, "maxLength": 40 },
+        "email": { "type": "string", "minLength": 3, "maxLength": 160 }
+      },
+      "required": ["role"]
+    },
+    "UploadedAsset": {
+      "title": "UploadedAsset",
+      "description": "Any uploaded media or document file (image, video, audio, PDF, brochure, floorplan, or document) managed from the Admin Portal.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "description": { "type": "string", "minLength": 0, "maxLength": 500 },
+        "fileName": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "fileType": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "mediaKind": {
+          "type": "string",
+          "enum": ["image", "video", "audio", "document", "other"]
+        },
+        "sizeBytes": { "type": "number" },
+        "url": { "type": "string", "minLength": 5, "maxLength": 1000 },
+        "storagePath": { "type": "string", "minLength": 0, "maxLength": 400 },
+        "storageProvider": {
+          "type": "string",
+          "enum": ["firebase", "server", "external"]
+        },
+        "showOnWebsite": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "fileName", "fileType", "mediaKind", "sizeBytes", "url", "storageProvider", "showOnWebsite", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/building/{docId}": {
+      "schema": { "$ref": "#/entities/BuildingProfile" },
+      "description": "Stores the public building profile, website copy, custom sections, address, nearby landmarks, and enabled amenities."
+    },
+    "/flats/{flatId}": {
+      "schema": { "$ref": "#/entities/FlatListing" },
+      "description": "Stores individual flats in the building with rent, deposit, specs, photos, and availability."
+    },
+    "/gallery/{photoId}": {
+      "schema": { "$ref": "#/entities/GalleryPhoto" },
+      "description": "Stores categorized property gallery photographs and videos."
+    },
+    "/uploads/{uploadId}": {
+      "schema": { "$ref": "#/entities/UploadedAsset" },
+      "description": "Stores uploaded documents, brochures, videos, and files. Publicly readable only when showOnWebsite is true."
+    },
+    "/enquiries/{enquiryId}": {
+      "schema": { "$ref": "#/entities/RentalEnquiry" },
+      "description": "Stores tenant enquiries and visit requests. Write-only for public visitors; read/manage only for admins."
+    },
+    "/privateConfig/{docId}": {
+      "schema": { "$ref": "#/entities/PrivateConfig" },
+      "description": "Stores private owner configuration such as notification email, strictly isolated to admins."
+    },
+    "/admins/{uid}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Registry of authorized admin user UIDs."
+    }
+  }
+}

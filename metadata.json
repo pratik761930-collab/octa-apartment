@@ -1,0 +1,8 @@
+{
+  "name": "Residential Apartment Leasing Portal",
+  "description": "Modern residential apartment building rental website with live flat availability, amenities, architectural photo gallery, direct owner enquiry & visit scheduling, WhatsApp integration, and an owner management dashboard.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
