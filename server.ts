@@ -20,6 +20,58 @@ const ADMIN_EMAIL = 'pratikumar9119@gmail.com';
 const BLOCKED_EXTENSIONS = new Set(['.html', '.htm', '.xhtml', '.js', '.mjs', '.cjs', '.svg', '.php', '.exe', '.sh', '.bat']);
 const INLINE_SAFE_EXTENSIONS = new Set(['.jpg', '.jpeg', '.png', '.webp', '.gif', '.mp4', '.webm', '.mov', '.mp3', '.wav', '.ogg', '.pdf']);
 
+// In-memory HMAC signing secret (falls back to cryptographically random bytes)
+const TOKEN_SIGNING_SECRET = process.env.SESSION_SECRET || crypto.randomBytes(32).toString('hex');
+let claimedPasscodeRecord: { salt: string; hash: string } | null = null;
+const unlockAttempts = new Map<string, { count: number; resetAt: number }>();
+
+function hashPasscode(passcode: string, saltHex?: string): { salt: string; hash: string } {
+  const salt = saltHex || crypto.randomBytes(16).toString('hex');
+  const derived = crypto.scryptSync(passcode, salt, 64).toString('hex');
+  return { salt, hash: derived };
+}
+
+function verifyHash(passcode: string, record: { salt: string; hash: string }): boolean {
+  const derived = crypto.scryptSync(passcode, record.salt, 64);
+  const stored = Buffer.from(record.hash, 'hex');
+  if (derived.length !== stored.length) return false;
+  return crypto.timingSafeEqual(derived, stored);
+}
+
+function timingSafeTextEqual(a: string, b: string): boolean {
+  const hashA = crypto.createHash('sha256').update(a).digest();
+  const hashB = crypto.createHash('sha256').update(b).digest();
+  return crypto.timingSafeEqual(hashA, hashB);
+}
+
+function signPortalToken(): { token: string; expiresAt: number } {
+  const expiresAt = Date.now() + 8 * 60 * 60 * 1000;
+  const payload = Buffer.from(JSON.stringify({ role: 'portal_admin', exp: expiresAt })).toString('base64url');
+  const sig = crypto.createHmac('sha256', TOKEN_SIGNING_SECRET).update(payload).digest('base64url');
+  return { token: `${payload}.${sig}`, expiresAt };
+}
+
+function verifyPortalToken(authHeader = ''): boolean {
+  if (!authHeader.startsWith('Bearer ')) return false;
+  const raw = authHeader.slice(7).trim();
+  const parts = raw.split('.');
+  if (parts.length !== 2) return false;
+  const [payload, sig] = parts;
+  const expectedSig = crypto.createHmac('sha256', TOKEN_SIGNING_SECRET).update(payload).digest('base64url');
+  const sigBuf = Buffer.from(sig);
+  const expBuf = Buffer.from(expectedSig);
+  if (sigBuf.length !== expBuf.length || !crypto.timingSafeEqual(sigBuf, expBuf)) return false;
+  try {
+    const parsed = JSON.parse(Buffer.from(payload, 'base64url').toString('utf-8')) as {
+      role?: string;
+      exp?: number;
+    };
+    return parsed.role === 'portal_admin' && typeof parsed.exp === 'number' && parsed.exp > Date.now();
+  } catch {
+    return false;
+  }
+}
+
 function getFirebaseApiKey(): string {
   try {
     const cfgPath = path.resolve(process.cwd(), 'firebase-applet-config.json');
@@ -162,6 +214,106 @@ async function startServer() {
   });
 
   app.use(express.json({ limit: '32kb' }));
+
+  app.get('/api/admin/passcode-status', (_req: Request, res: Response) => {
+    const envPasscode = (process.env.ADMIN_PASSCODE || '').trim();
+    if (envPasscode) {
+      res.status(200).json({ configured: true, mode: 'env' });
+      return;
+    }
+    if (claimedPasscodeRecord) {
+      res.status(200).json({ configured: true, mode: 'claimed' });
+      return;
+    }
+    res.status(200).json({ configured: false, mode: 'unclaimed' });
+  });
+
+  app.get('/api/admin/verify-token', (req: Request, res: Response) => {
+    const valid = verifyPortalToken(req.headers.authorization || '');
+    res.status(200).json({ valid });
+  });
+
+  app.post('/api/admin/setup-passcode', (req: Request, res: Response) => {
+    const envPasscode = (process.env.ADMIN_PASSCODE || '').trim();
+    if (envPasscode || claimedPasscodeRecord) {
+      res.status(409).json({ error: 'Admin password is already configured.' });
+      return;
+    }
+    const passcode = typeof req.body?.passcode === 'string' ? req.body.passcode : '';
+    if (passcode.length < 8 || passcode.length > 128) {
+      res.status(400).json({ error: 'Password must be between 8 and 128 characters.' });
+      return;
+    }
+    claimedPasscodeRecord = hashPasscode(passcode);
+    const { token, expiresAt } = signPortalToken();
+    res.status(200).json({ token, expiresAt, mode: 'claimed' });
+  });
+
+  app.post('/api/admin/unlock', (req: Request, res: Response) => {
+    const clientIp = req.ip || 'unknown';
+    const now = Date.now();
+    const record = unlockAttempts.get(clientIp);
+    if (record && record.resetAt > now && record.count >= 8) {
+      res.status(429).json({ error: 'Too many failed password attempts. Please wait 5 minutes.' });
+      return;
+    }
+
+    const passcode = typeof req.body?.passcode === 'string' ? req.body.passcode : '';
+    const envPasscode = (process.env.ADMIN_PASSCODE || '').trim();
+
+    if (!envPasscode && !claimedPasscodeRecord) {
+      res.status(400).json({ error: 'No admin password configured yet.' });
+      return;
+    }
+
+    const ok = envPasscode
+      ? timingSafeTextEqual(passcode, envPasscode)
+      : claimedPasscodeRecord
+        ? verifyHash(passcode, claimedPasscodeRecord)
+        : false;
+
+    if (!ok) {
+      const nextCount = record && record.resetAt > now ? record.count + 1 : 1;
+      unlockAttempts.set(clientIp, {
+        count: nextCount,
+        resetAt: record && record.resetAt > now ? record.resetAt : now + 5 * 60 * 1000
+      });
+      res.status(401).json({ error: 'Incorrect Admin Portal password.' });
+      return;
+    }
+
+    unlockAttempts.delete(clientIp);
+    const { token, expiresAt } = signPortalToken();
+    res.status(200).json({ token, expiresAt });
+  });
+
+  app.post('/api/admin/change-passcode', (req: Request, res: Response) => {
+    if (!verifyPortalToken(req.headers.authorization || '')) {
+      res.status(403).json({ error: 'Valid portal unlock session required.' });
+      return;
+    }
+    const envPasscode = (process.env.ADMIN_PASSCODE || '').trim();
+    if (envPasscode) {
+      res.status(400).json({
+        error: 'Password is managed via ADMIN_PASSCODE in Settings -> Secrets.'
+      });
+      return;
+    }
+    const currentPasscode = typeof req.body?.currentPasscode === 'string' ? req.body.currentPasscode : '';
+    const newPasscode = typeof req.body?.newPasscode === 'string' ? req.body.newPasscode : '';
+
+    if (!claimedPasscodeRecord || !verifyHash(currentPasscode, claimedPasscodeRecord)) {
+      res.status(401).json({ error: 'Current password is incorrect.' });
+      return;
+    }
+    if (newPasscode.length < 8 || newPasscode.length > 128) {
+      res.status(400).json({ error: 'New password must be between 8 and 128 characters.' });
+      return;
+    }
+    claimedPasscodeRecord = hashPasscode(newPasscode);
+    const { token, expiresAt } = signPortalToken();
+    res.status(200).json({ token, expiresAt });
+  });
 
   app.post('/api/enquiries/notify', async (req: Request, res: Response) => {
     const clientIp = req.ip || 'unknown';

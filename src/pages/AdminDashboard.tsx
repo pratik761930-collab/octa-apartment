@@ -35,7 +35,9 @@ import {
   AlertCircle,
   Layout,
   FolderUp,
-  Film
+  Film,
+  Lock,
+  KeyRound
 } from 'lucide-react';
 import { auth, db, handleFirestoreError, OperationType, storage } from '../firebase/config';
 import { useAuth } from '../context/AuthContext';
@@ -111,6 +113,20 @@ export default function AdminDashboard() {
   const [showEmailLogin, setShowEmailLogin] = useState(false);
   const [authError, setAuthError] = useState('');
 
+  // Server-verified Admin Portal Passcode state (Bearer token stored strictly in React memory)
+  const [portalToken, setPortalToken] = useState<string | null>(null);
+  const [passcodeMode, setPasscodeMode] = useState<'loading' | 'unclaimed' | 'claimed' | 'env'>('loading');
+  const [portalPassInput, setPortalPassInput] = useState('');
+  const [portalPassConfirm, setPortalPassConfirm] = useState('');
+  const [passcodeError, setPasscodeError] = useState('');
+  const [passcodeBusy, setPasscodeBusy] = useState(false);
+
+  // Change password modal (for claimed passcode mode)
+  const [showChangePassModal, setShowChangePassModal] = useState(false);
+  const [currPassInput, setCurrPassInput] = useState('');
+  const [newPassInput, setNewPassInput] = useState('');
+  const [changePassMsg, setChangePassMsg] = useState('');
+
   const [tab, setTab] = useState<
     'flats' | 'enquiries' | 'building' | 'website' | 'gallery' | 'uploads'
   >('flats');
@@ -149,6 +165,23 @@ export default function AdminDashboard() {
   useEffect(() => {
     setBuildingForm(building);
   }, [building]);
+
+  useEffect(() => {
+    let active = true;
+    fetch('/api/admin/passcode-status')
+      .then((r) => r.json())
+      .then((data: { mode?: 'unclaimed' | 'claimed' | 'env' }) => {
+        if (active && data.mode) {
+          setPasscodeMode(data.mode);
+        }
+      })
+      .catch(() => {
+        if (active) setPasscodeMode('unclaimed');
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     if (!isAdmin) return;
@@ -223,6 +256,99 @@ export default function AdminDashboard() {
       setAuthError(
         'Sign-in failed. Ensure Email/Password sign-in is enabled in Firebase Console and credentials match.'
       );
+    }
+  };
+
+  const handleSetupPortalPasscode = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setPasscodeError('');
+    if (portalPassInput.length < 8) {
+      setPasscodeError('Password must be at least 8 characters.');
+      return;
+    }
+    if (portalPassInput !== portalPassConfirm) {
+      setPasscodeError('Passwords do not match.');
+      return;
+    }
+    setPasscodeBusy(true);
+    try {
+      const resp = await fetch('/api/admin/setup-passcode', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ passcode: portalPassInput })
+      });
+      const data = (await resp.json()) as { token?: string; error?: string; mode?: 'claimed' };
+      if (!resp.ok || !data.token) {
+        setPasscodeError(data.error || 'Could not set admin password.');
+        if (resp.status === 409) setPasscodeMode('claimed');
+        return;
+      }
+      setPortalToken(data.token);
+      setPasscodeMode(data.mode || 'claimed');
+      setPortalPassInput('');
+      setPortalPassConfirm('');
+    } catch {
+      setPasscodeError('Network error while setting password.');
+    } finally {
+      setPasscodeBusy(false);
+    }
+  };
+
+  const handleUnlockPortal = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setPasscodeError('');
+    setPasscodeBusy(true);
+    try {
+      const resp = await fetch('/api/admin/unlock', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ passcode: portalPassInput })
+      });
+      const data = (await resp.json()) as { token?: string; error?: string };
+      if (!resp.ok || !data.token) {
+        setPasscodeError(data.error || 'Incorrect password.');
+        return;
+      }
+      setPortalToken(data.token);
+      setPortalPassInput('');
+    } catch {
+      setPasscodeError('Unable to reach server for verification.');
+    } finally {
+      setPasscodeBusy(false);
+    }
+  };
+
+  const handleChangePortalPasscode = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setChangePassMsg('');
+    if (newPassInput.length < 8) {
+      setChangePassMsg('New password must be at least 8 characters.');
+      return;
+    }
+    try {
+      const resp = await fetch('/api/admin/change-passcode', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${portalToken || ''}`
+        },
+        body: JSON.stringify({
+          currentPasscode: currPassInput,
+          newPasscode: newPassInput
+        })
+      });
+      const data = (await resp.json()) as { token?: string; error?: string };
+      if (!resp.ok || !data.token) {
+        setChangePassMsg(data.error || 'Failed to update password.');
+        return;
+      }
+      setPortalToken(data.token);
+      setCurrPassInput('');
+      setNewPassInput('');
+      setShowChangePassModal(false);
+      notify('Admin Portal password updated.');
+    } catch {
+      setChangePassMsg('Network error while updating password.');
     }
   };
 
@@ -562,7 +688,7 @@ export default function AdminDashboard() {
     }
   };
 
-  if (authLoading) {
+  if (authLoading || passcodeMode === 'loading') {
     return (
       <div className="min-h-screen bg-[#FAF9F6] flex items-center justify-center text-sm text-[#4F524F]">
         Loading Owner Portal...
@@ -570,7 +696,8 @@ export default function AdminDashboard() {
     );
   }
 
-  if (!user) {
+  if (!portalToken) {
+    const isUnclaimed = passcodeMode === 'unclaimed';
     return (
       <div className="min-h-screen bg-[#F3EFEA] flex items-center justify-center p-4">
         <div className="bg-white rounded-2xl border border-[#E4DDD3] p-8 sm:p-10 w-full max-w-md space-y-6">
@@ -583,9 +710,119 @@ export default function AdminDashboard() {
           </Link>
 
           <div>
-            <h1 className="font-serif text-3xl text-[#1C1E1C]">Owner Portal Sign In</h1>
+            <div className="w-11 h-11 rounded-xl bg-[#F3EFEA] text-[#B68D40] flex items-center justify-center mb-4">
+              {isUnclaimed ? <KeyRound className="w-5 h-5" /> : <Lock className="w-5 h-5" />}
+            </div>
+            <h1 className="font-serif text-3xl text-[#1C1E1C]">
+              {isUnclaimed ? 'Set Admin Portal Password' : 'Enter Admin Portal Password'}
+            </h1>
             <p className="text-xs text-[#4F524F] mt-1.5 leading-relaxed">
-              Manage flats, rental prices, availability status, photographs, and tenant enquiries.
+              {isUnclaimed
+                ? 'No Admin Portal password has been set yet. Create your owner password below (minimum 8 characters) or set ADMIN_PASSCODE in Settings → Secrets for permanent protection.'
+                : 'Enter your Admin Portal access password to unlock owner management controls.'}
+            </p>
+          </div>
+
+          {passcodeError && (
+            <div className="p-3 rounded-lg bg-red-50 border border-red-200 text-red-800 text-xs">
+              {passcodeError}
+            </div>
+          )}
+
+          {isUnclaimed ? (
+            <form onSubmit={handleSetupPortalPasscode} className="space-y-4">
+              <div>
+                <label className="text-xs font-semibold text-[#1C1E1C] block mb-1">
+                  Create Admin Password *
+                </label>
+                <input
+                  type="password"
+                  required
+                  minLength={8}
+                  maxLength={128}
+                  placeholder="Minimum 8 characters"
+                  value={portalPassInput}
+                  onChange={(e) => setPortalPassInput(e.target.value)}
+                  className="w-full px-3.5 py-2.5 rounded-lg border border-[#E4DDD3] text-sm"
+                />
+              </div>
+              <div>
+                <label className="text-xs font-semibold text-[#1C1E1C] block mb-1">
+                  Confirm Password *
+                </label>
+                <input
+                  type="password"
+                  required
+                  minLength={8}
+                  maxLength={128}
+                  placeholder="Re-enter password"
+                  value={portalPassConfirm}
+                  onChange={(e) => setPortalPassConfirm(e.target.value)}
+                  className="w-full px-3.5 py-2.5 rounded-lg border border-[#E4DDD3] text-sm"
+                />
+              </div>
+              <button
+                type="submit"
+                disabled={passcodeBusy}
+                className="w-full py-3 px-4 rounded-lg bg-[#1C1E1C] hover:bg-[#B68D40] text-white font-medium text-sm transition-colors cursor-pointer disabled:opacity-60"
+              >
+                {passcodeBusy ? 'Saving...' : 'Save Password & Continue'}
+              </button>
+            </form>
+          ) : (
+            <form onSubmit={handleUnlockPortal} className="space-y-4">
+              <div>
+                <label className="text-xs font-semibold text-[#1C1E1C] block mb-1">
+                  Admin Portal Password *
+                </label>
+                <input
+                  type="password"
+                  required
+                  placeholder="Enter your admin password"
+                  value={portalPassInput}
+                  onChange={(e) => setPortalPassInput(e.target.value)}
+                  className="w-full px-3.5 py-2.5 rounded-lg border border-[#E4DDD3] text-sm"
+                />
+              </div>
+              <button
+                type="submit"
+                disabled={passcodeBusy}
+                className="w-full py-3 px-4 rounded-lg bg-[#1C1E1C] hover:bg-[#B68D40] text-white font-medium text-sm transition-colors cursor-pointer disabled:opacity-60"
+              >
+                {passcodeBusy ? 'Verifying...' : 'Unlock Admin Portal'}
+              </button>
+            </form>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  if (!user) {
+    return (
+      <div className="min-h-screen bg-[#F3EFEA] flex items-center justify-center p-4">
+        <div className="bg-white rounded-2xl border border-[#E4DDD3] p-8 sm:p-10 w-full max-w-md space-y-6">
+          <div className="flex items-center justify-between">
+            <Link
+              to="/"
+              className="inline-flex items-center gap-1.5 text-xs text-[#4F524F] hover:text-[#1C1E1C]"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" />
+              <span>Back to Property Website</span>
+            </Link>
+            <button
+              type="button"
+              onClick={() => setPortalToken(null)}
+              className="text-xs text-[#936F2D] hover:underline cursor-pointer"
+            >
+              Lock Portal
+            </button>
+          </div>
+
+          <div>
+            <h1 className="font-serif text-3xl text-[#1C1E1C]">Verify Owner Account</h1>
+            <p className="text-xs text-[#4F524F] mt-1.5 leading-relaxed">
+              Portal password verified. Sign in with your authorized owner account (<strong>pratikumar9119@gmail.com</strong>) to enable live database editing.
             </p>
           </div>
 
@@ -614,6 +851,9 @@ export default function AdminDashboard() {
 
             {showEmailLogin && (
               <form onSubmit={handleEmailLogin} className="space-y-3 mt-4">
+                <p className="text-[11px] text-[#4F524F] leading-relaxed bg-[#FAF9F6] p-2.5 rounded-lg border border-[#E4DDD3]">
+                  Requires Email/Password sign-in enabled in your Firebase Console → Authentication → Sign-in method for <strong>pratikumar9119@gmail.com</strong>.
+                </p>
                 <input
                   type="email"
                   required
@@ -690,14 +930,42 @@ export default function AdminDashboard() {
             </h1>
           </div>
 
-          <button
-            type="button"
-            onClick={logout}
-            className="inline-flex items-center gap-2 text-xs px-4 py-2 rounded-lg bg-white/10 hover:bg-red-600/80 transition-colors cursor-pointer whitespace-nowrap"
-          >
-            <LogOut className="w-3.5 h-3.5" />
-            <span>Sign Out</span>
-          </button>
+          <div className="flex items-center gap-2">
+            {passcodeMode === 'claimed' && (
+              <button
+                type="button"
+                onClick={() => {
+                  setChangePassMsg('');
+                  setShowChangePassModal(true);
+                }}
+                className="inline-flex items-center gap-1.5 text-xs px-3 py-2 rounded-lg bg-white/10 hover:bg-white/20 transition-colors cursor-pointer whitespace-nowrap"
+              >
+                <KeyRound className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">Change Password</span>
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={() => setPortalToken(null)}
+              className="inline-flex items-center gap-1.5 text-xs px-3 py-2 rounded-lg bg-white/10 hover:bg-white/20 transition-colors cursor-pointer whitespace-nowrap"
+            >
+              <Lock className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Lock</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setPortalToken(null);
+                void logout();
+              }}
+              className="inline-flex items-center gap-2 text-xs px-4 py-2 rounded-lg bg-white/10 hover:bg-red-600/80 transition-colors cursor-pointer whitespace-nowrap"
+            >
+              <LogOut className="w-3.5 h-3.5" />
+              <span>Sign Out</span>
+            </button>
+          </div>
         </div>
       </header>
 
@@ -705,6 +973,64 @@ export default function AdminDashboard() {
         <div className="fixed bottom-5 right-5 z-50 px-5 py-3 rounded-lg bg-[#1C1E1C] text-white text-sm shadow-xl flex items-center gap-2 border border-[#B68D40]">
           <Check className="w-4 h-4 text-[#D4B475]" />
           <span>{toast}</span>
+        </div>
+      )}
+
+      {/* Change Admin Portal Password Modal */}
+      {showChangePassModal && (
+        <div className="fixed inset-0 z-50 bg-[#1C1E1C]/70 flex items-center justify-center p-4">
+          <form
+            onSubmit={handleChangePortalPasscode}
+            className="bg-white rounded-2xl border border-[#E4DDD3] p-6 max-w-sm w-full space-y-4"
+          >
+            <h3 className="font-serif text-2xl text-[#1C1E1C]">Change Portal Password</h3>
+            {changePassMsg && (
+              <div className="p-2.5 rounded-lg bg-red-50 border border-red-200 text-red-800 text-xs">
+                {changePassMsg}
+              </div>
+            )}
+            <div>
+              <label className="text-xs font-semibold text-[#1C1E1C] block mb-1">
+                Current Password
+              </label>
+              <input
+                type="password"
+                required
+                value={currPassInput}
+                onChange={(e) => setCurrPassInput(e.target.value)}
+                className="w-full px-3 py-2 rounded-lg border border-[#E4DDD3] text-sm"
+              />
+            </div>
+            <div>
+              <label className="text-xs font-semibold text-[#1C1E1C] block mb-1">
+                New Password (min 8 chars)
+              </label>
+              <input
+                type="password"
+                required
+                minLength={8}
+                maxLength={128}
+                value={newPassInput}
+                onChange={(e) => setNewPassInput(e.target.value)}
+                className="w-full px-3 py-2 rounded-lg border border-[#E4DDD3] text-sm"
+              />
+            </div>
+            <div className="flex justify-end gap-2.5 pt-2">
+              <button
+                type="button"
+                onClick={() => setShowChangePassModal(false)}
+                className="px-4 py-2 rounded-lg border border-[#E4DDD3] text-xs font-medium text-[#1C1E1C] cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                className="px-4 py-2 rounded-lg bg-[#1C1E1C] hover:bg-[#B68D40] text-white text-xs font-medium cursor-pointer"
+              >
+                Update Password
+              </button>
+            </div>
+          </form>
         </div>
       )}
 
