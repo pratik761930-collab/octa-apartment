@@ -14,6 +14,7 @@ export default function App() {
           <PropertyProvider>
             <Routes>
               <Route path="/" element={<HomePage />} />
+              <Route path="/admin-log" element={<AdminDashboard />} />
               <Route path="/admin" element={<AdminDashboard />} />
             </Routes>
           </PropertyProvider>

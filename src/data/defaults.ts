@@ -1,6 +1,7 @@
 import type {
   AmenityItem,
   BuildingProfile,
+  FaqItem,
   FlatListing,
   GalleryCategory,
   GalleryPhoto,
@@ -56,10 +57,12 @@ export const DEFAULT_SECTION_VISIBILITY: SectionVisibility = {
   gallery: true,
   uploads: true,
   location: true,
+  faqs: true,
   contact: true
 };
 
 export const DEFAULT_SITE_CONTENT: SiteContentConfig = {
+  pageTitle: 'OCTA APARTMENT | Residential Flats for Rent in Saharsa',
   announcementEnabled: false,
   announcementText: 'Flat 901 (2.5 BHK) is open now for direct monthly lease.',
   announcementLinkText: 'Enquire Now',
@@ -68,6 +71,7 @@ export const DEFAULT_SITE_CONTENT: SiteContentConfig = {
   navFlatsLabel: 'Flats',
   navGalleryLabel: 'Gallery',
   navLocationLabel: 'Location',
+  navAdminLogLabel: 'Admin Log',
   navCtaLabel: 'Schedule Visit',
   heroHeadline: 'Find Your Next Home With Us.',
   heroSubtitle: 'Comfortable living, thoughtfully designed for you.',
@@ -86,6 +90,8 @@ export const DEFAULT_SITE_CONTENT: SiteContentConfig = {
   flatsHeading: 'Available Flats for Rent',
   flatsSubtitle:
     'Monthly rental homes at OCTA APARTMENT with transparent terms and direct owner communication.',
+  flatEnquireCtaLabel: 'Enquire Now',
+  flatViewPhotosLabel: 'View Photos',
   amenitiesEyebrow: 'Building Facilities',
   amenitiesHeading: 'Amenities & Everyday Comforts',
   amenitiesSubtitle:
@@ -99,14 +105,44 @@ export const DEFAULT_SITE_CONTENT: SiteContentConfig = {
   locationEyebrow: 'Location & Connectivity',
   locationHeading: 'Well-Connected Neighbourhood',
   mapShareLabel: 'Open Location on Google Maps',
+  faqEyebrow: 'Lease & Living Guide',
+  faqHeading: 'Frequently Asked Questions',
+  faqSubtitle:
+    'Helpful answers about monthly rent, direct owner visits, utilities, and nearby connectivity.',
   contactEyebrow: 'Direct Owner Contact',
   contactHeading: 'Enquire or Schedule a Visit',
   contactSubtitle:
     'Share your requirements and expected move-in date. The property owner will get in touch directly.',
+  contactSubmitLabel: 'Submit Enquiry',
+  contactOwnerNote: 'Direct communication with the property owner.',
+  contactSuccessTitle: 'Enquiry Submitted Successfully',
   whatsappButtonLabel: 'WhatsApp Us',
   whatsappMessage: DEFAULT_WHATSAPP_MESSAGE,
   footerNote: 'Direct Residential Leasing.'
 };
+
+export const DEFAULT_FAQS: FaqItem[] = [
+  {
+    question: 'Is there any brokerage fee to rent a flat at OCTA APARTMENT?',
+    answer:
+      'No. All rentals at OCTA APARTMENT are handled directly with the building owner with transparent monthly terms and zero brokerage.'
+  },
+  {
+    question: 'How is the rent paid and what is included?',
+    answer:
+      'Rent is paid on a monthly basis. Contact the owner directly on WhatsApp or via the enquiry form to confirm flat availability and utility terms.'
+  },
+  {
+    question: 'Who is OCTA APARTMENT best suited for?',
+    answer:
+      'Our 5-floor residential building with 8 residences is thoughtfully maintained for families and working professionals seeking a peaceful environment.'
+  },
+  {
+    question: 'Are schools, hospitals, markets, and transport nearby?',
+    answer:
+      'Yes — 24-hour bus service runs along Bypass Road, Simraha, with schools, hospitals, Sitaram Chowk / Hatiya Gachi markets, and Blinkit, Zomato, JioMart, Omsent, and Flipkart Minutes delivery nearby.'
+  }
+];
 
 export const GALLERY_CATEGORIES: GalleryCategory[] = [
   'Building Exterior',
@@ -177,6 +213,8 @@ export const DEFAULT_BUILDING: BuildingProfile = {
   leasingPhoneDisplay: '+91 72506 63886',
   heroImageUrl: HERO_EXTERIOR_IMAGE,
   aboutImageUrl: ENTRANCE_LOBBY_IMAGE,
+  brandLogoUrl: '',
+  visitHours: '9:00 AM – 7:00 PM Daily · Direct Owner Visits',
   mapEmbedUrl:
     'https://www.google.com/maps?q=OCTA+APARTMENT,+Bypass+Road,+Simraha,+Saharsa+852202&output=embed',
   mapShareUrl: 'https://share.google/SiAExYkhQvwvIbYkg',
@@ -184,6 +222,7 @@ export const DEFAULT_BUILDING: BuildingProfile = {
   siteContent: DEFAULT_SITE_CONTENT,
   sectionVisibility: DEFAULT_SECTION_VISIBILITY,
   customSections: [],
+  faqs: DEFAULT_FAQS,
   commitments: [
     {
       title: 'Comfortable Living',

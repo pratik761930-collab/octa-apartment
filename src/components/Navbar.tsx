@@ -16,7 +16,7 @@ export default function Navbar() {
     { label: content.navFlatsLabel || 'Flats', href: '#flats', isRoute: false },
     { label: content.navGalleryLabel || 'Gallery', href: '#gallery', isRoute: false },
     { label: content.navLocationLabel || 'Location', href: '#location', isRoute: false },
-    { label: 'Admin Portal', href: '/admin', isRoute: true }
+    { label: content.navAdminLogLabel || 'Admin Log', href: '/admin-log', isRoute: true }
   ];
 
   useEffect(() => {
@@ -58,11 +58,18 @@ export default function Navbar() {
         {/* Zone 1: Single-line Brand Wordmark */}
         <a
           href="#top"
-          className={`font-serif text-xl sm:text-2xl font-semibold tracking-tight whitespace-nowrap shrink-0 transition-colors ${
+          className={`inline-flex items-center gap-2.5 font-serif text-xl sm:text-2xl font-semibold tracking-tight whitespace-nowrap shrink-0 transition-colors ${
             scrolled ? 'text-[#1C1E1C]' : 'text-white'
           }`}
         >
-          {building.buildingName}
+          {building.brandLogoUrl && isSafePublicUrl(building.brandLogoUrl) && (
+            <img
+              src={building.brandLogoUrl}
+              alt={`${building.buildingName} logo`}
+              className="w-8 h-8 rounded-lg object-cover border border-white/20 shrink-0"
+            />
+          )}
+          <span>{building.buildingName}</span>
         </a>
 
         {/* Zone 2: 5 concise single-line text links */}

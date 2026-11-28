@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   addDoc,
@@ -13,10 +13,7 @@ import {
   setDoc,
   updateDoc
 } from 'firebase/firestore';
-import {
-  deleteObject,
-  ref
-} from 'firebase/storage';
+import { deleteObject, ref } from 'firebase/storage';
 import {
   Building2,
   Home,
@@ -37,13 +34,17 @@ import {
   FolderUp,
   Film,
   Lock,
-  KeyRound
+  KeyRound,
+  Cloud,
+  ExternalLink,
+  UserCheck
 } from 'lucide-react';
 import { auth, db, handleFirestoreError, OperationType, storage } from '../firebase/config';
 import { useAuth } from '../context/AuthContext';
 import { useProperty } from '../context/PropertyContext';
 import {
   DEFAULT_AMENITIES,
+  DEFAULT_FAQS,
   DEFAULT_SECTION_VISIBILITY,
   DEFAULT_SITE_CONTENT,
   GALLERY_CATEGORIES,
@@ -105,35 +106,44 @@ const EMPTY_FLAT: FlatFormState = {
 };
 
 export default function AdminDashboard() {
-  const { user, isAdmin, authLoading, loginWithGoogle, loginWithEmail, logout } = useAuth();
-  const { building, flats, gallery, hasLiveBuilding, hasLiveGallery } = useProperty();
+  const { user, isAdmin, authLoading, loginWithGoogle, logout } = useAuth();
+  const {
+    building,
+    flats,
+    gallery,
+    serverUploads,
+    hasLiveBuilding,
+    hasLiveGallery,
+    saveSiteStateToServer
+  } = useProperty();
 
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [showEmailLogin, setShowEmailLogin] = useState(false);
-  const [authError, setAuthError] = useState('');
-
-  // Server-verified Admin Portal Passcode state (Bearer token stored strictly in React memory)
+  // Admin Log Username + Password Auth state (Bearer token stored strictly in React memory)
   const [portalToken, setPortalToken] = useState<string | null>(null);
-  const [passcodeMode, setPasscodeMode] = useState<'loading' | 'unclaimed' | 'claimed' | 'env'>('loading');
-  const [portalPassInput, setPortalPassInput] = useState('');
-  const [portalPassConfirm, setPortalPassConfirm] = useState('');
-  const [passcodeError, setPasscodeError] = useState('');
-  const [passcodeBusy, setPasscodeBusy] = useState(false);
+  const [loggedInUsername, setLoggedInUsername] = useState<string>('');
+  const [authMode, setAuthMode] = useState<'loading' | 'unclaimed' | 'claimed' | 'env'>('loading');
+  const [hasEnvPasscode, setHasEnvPasscode] = useState(false);
 
-  // Change password modal (for claimed passcode mode)
-  const [showChangePassModal, setShowChangePassModal] = useState(false);
+  const [usernameInput, setUsernameInput] = useState('');
+  const [passwordInput, setPasswordInput] = useState('');
+  const [passwordConfirmInput, setPasswordConfirmInput] = useState('');
+  const [loginError, setLoginError] = useState('');
+  const [loginBusy, setLoginBusy] = useState(false);
+
+  // Change credentials modal
+  const [showChangeCredsModal, setShowChangeCredsModal] = useState(false);
+  const [currUsernameInput, setCurrUsernameInput] = useState('');
   const [currPassInput, setCurrPassInput] = useState('');
+  const [newUsernameInput, setNewUsernameInput] = useState('');
   const [newPassInput, setNewPassInput] = useState('');
-  const [changePassMsg, setChangePassMsg] = useState('');
+  const [changeCredsMsg, setChangeCredsMsg] = useState('');
 
   const [tab, setTab] = useState<
-    'flats' | 'enquiries' | 'building' | 'website' | 'gallery' | 'uploads'
-  >('flats');
+    'website' | 'flats' | 'building' | 'gallery' | 'uploads' | 'enquiries'
+  >('website');
   const [toast, setToast] = useState('');
   const [actionError, setActionError] = useState('');
 
-  // Inline confirmation state (avoids window.confirm in iFrames)
+  // Inline confirmation state
   const [confirmDelete, setConfirmDelete] = useState<{
     type: 'flat' | 'enquiry' | 'gallery' | 'upload';
     id: string;
@@ -158,9 +168,9 @@ export default function AdminDashboard() {
   const [galleryUrlInput, setGalleryUrlInput] = useState('');
   const [uploadingGallery, setUploadingGallery] = useState(false);
 
-  // Enquiries & Uploads state
+  // Enquiries & Firestore Uploads state
   const [enquiries, setEnquiries] = useState<RentalEnquiry[]>([]);
-  const [uploads, setUploads] = useState<UploadedAsset[]>([]);
+  const [fsUploads, setFsUploads] = useState<UploadedAsset[]>([]);
 
   useEffect(() => {
     setBuildingForm(building);
@@ -168,15 +178,21 @@ export default function AdminDashboard() {
 
   useEffect(() => {
     let active = true;
-    fetch('/api/admin/passcode-status')
+    fetch('/api/admin/auth-status')
       .then((r) => r.json())
-      .then((data: { mode?: 'unclaimed' | 'claimed' | 'env' }) => {
-        if (active && data.mode) {
-          setPasscodeMode(data.mode);
+      .then(
+        (data: {
+          mode?: 'unclaimed' | 'claimed' | 'env';
+          hasEnvPasscode?: boolean;
+        }) => {
+          if (active) {
+            setAuthMode(data.mode || 'unclaimed');
+            setHasEnvPasscode(Boolean(data.hasEnvPasscode));
+          }
         }
-      })
+      )
       .catch(() => {
-        if (active) setPasscodeMode('unclaimed');
+        if (active) setAuthMode('unclaimed');
       });
     return () => {
       active = false;
@@ -206,7 +222,7 @@ export default function AdminDashboard() {
     const unsubUploads = onSnapshot(
       uploadsQ,
       (snap) => {
-        setUploads(
+        setFsUploads(
           snap.docs.map((d) => ({
             id: d.id,
             ...(d.data() as Omit<UploadedAsset, 'id'>)
@@ -232,123 +248,158 @@ export default function AdminDashboard() {
     };
   }, [isAdmin]);
 
+  const activeUploads = useMemo(() => {
+    if (isAdmin && fsUploads.length > 0) return fsUploads;
+    return serverUploads;
+  }, [isAdmin, fsUploads, serverUploads]);
+
+  const uploadedImages = useMemo(
+    () => activeUploads.filter((u) => u.mediaKind === 'image'),
+    [activeUploads]
+  );
+
   const notify = (msg: string) => {
     setActionError('');
     setToast(msg);
     setTimeout(() => setToast(''), 3500);
   };
 
-  const handleGoogleLogin = async () => {
-    setAuthError('');
-    try {
-      await loginWithGoogle();
-    } catch {
-      setAuthError('Google Sign-In was cancelled or blocked. Please try again.');
-    }
-  };
-
-  const handleEmailLogin = async (e: React.FormEvent) => {
+  const handleSetupCredentials = async (e: React.FormEvent) => {
     e.preventDefault();
-    setAuthError('');
-    try {
-      await loginWithEmail(email.trim(), password);
-    } catch {
-      setAuthError(
-        'Sign-in failed. Ensure Email/Password sign-in is enabled in Firebase Console and credentials match.'
-      );
-    }
-  };
-
-  const handleSetupPortalPasscode = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setPasscodeError('');
-    if (portalPassInput.length < 8) {
-      setPasscodeError('Password must be at least 8 characters.');
+    setLoginError('');
+    const trimmedUser = usernameInput.trim();
+    if (trimmedUser.length < 3) {
+      setLoginError('Username must be at least 3 characters.');
       return;
     }
-    if (portalPassInput !== portalPassConfirm) {
-      setPasscodeError('Passwords do not match.');
+    if (!hasEnvPasscode && passwordInput.length < 8) {
+      setLoginError('Password must be at least 8 characters.');
       return;
     }
-    setPasscodeBusy(true);
+    if (!hasEnvPasscode && passwordInput !== passwordConfirmInput) {
+      setLoginError('Passwords do not match.');
+      return;
+    }
+
+    setLoginBusy(true);
     try {
-      const resp = await fetch('/api/admin/setup-passcode', {
+      const resp = await fetch('/api/admin/setup-credentials', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ passcode: portalPassInput })
+        body: JSON.stringify({
+          username: trimmedUser,
+          passcode: passwordInput
+        })
       });
-      const data = (await resp.json()) as { token?: string; error?: string; mode?: 'claimed' };
+      const data = (await resp.json()) as {
+        token?: string;
+        username?: string;
+        mode?: 'claimed';
+        error?: string;
+      };
       if (!resp.ok || !data.token) {
-        setPasscodeError(data.error || 'Could not set admin password.');
-        if (resp.status === 409) setPasscodeMode('claimed');
+        setLoginError(data.error || 'Could not create Admin Log login.');
+        if (resp.status === 409) setAuthMode('claimed');
         return;
       }
       setPortalToken(data.token);
-      setPasscodeMode(data.mode || 'claimed');
-      setPortalPassInput('');
-      setPortalPassConfirm('');
+      setLoggedInUsername(data.username || trimmedUser);
+      setAuthMode(data.mode || 'claimed');
+      setPasswordInput('');
+      setPasswordConfirmInput('');
     } catch {
-      setPasscodeError('Network error while setting password.');
+      setLoginError('Network error while creating Admin Log login.');
     } finally {
-      setPasscodeBusy(false);
+      setLoginBusy(false);
     }
   };
 
-  const handleUnlockPortal = async (e: React.FormEvent) => {
+  const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
-    setPasscodeError('');
-    setPasscodeBusy(true);
+    setLoginError('');
+    setLoginBusy(true);
     try {
-      const resp = await fetch('/api/admin/unlock', {
+      const resp = await fetch('/api/admin/login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ passcode: portalPassInput })
+        body: JSON.stringify({
+          username: usernameInput.trim(),
+          passcode: passwordInput
+        })
       });
-      const data = (await resp.json()) as { token?: string; error?: string };
+      const data = (await resp.json()) as {
+        token?: string;
+        username?: string;
+        error?: string;
+      };
       if (!resp.ok || !data.token) {
-        setPasscodeError(data.error || 'Incorrect password.');
+        setLoginError(data.error || 'Invalid username or password.');
         return;
       }
       setPortalToken(data.token);
-      setPortalPassInput('');
+      setLoggedInUsername(data.username || usernameInput.trim());
+      setPasswordInput('');
     } catch {
-      setPasscodeError('Unable to reach server for verification.');
+      setLoginError('Unable to reach server for sign-in.');
     } finally {
-      setPasscodeBusy(false);
+      setLoginBusy(false);
     }
   };
 
-  const handleChangePortalPasscode = async (e: React.FormEvent) => {
+  const handleChangeCredentials = async (e: React.FormEvent) => {
     e.preventDefault();
-    setChangePassMsg('');
-    if (newPassInput.length < 8) {
-      setChangePassMsg('New password must be at least 8 characters.');
+    setChangeCredsMsg('');
+    if (newUsernameInput.trim() && newUsernameInput.trim().length < 3) {
+      setChangeCredsMsg('New username must be at least 3 characters.');
+      return;
+    }
+    if (!hasEnvPasscode && newPassInput && newPassInput.length < 8) {
+      setChangeCredsMsg('New password must be at least 8 characters.');
       return;
     }
     try {
-      const resp = await fetch('/api/admin/change-passcode', {
+      const resp = await fetch('/api/admin/change-credentials', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${portalToken || ''}`
         },
         body: JSON.stringify({
+          currentUsername: currUsernameInput.trim(),
           currentPasscode: currPassInput,
+          newUsername: newUsernameInput.trim(),
           newPasscode: newPassInput
         })
       });
-      const data = (await resp.json()) as { token?: string; error?: string };
+      const data = (await resp.json()) as {
+        token?: string;
+        username?: string;
+        error?: string;
+      };
       if (!resp.ok || !data.token) {
-        setChangePassMsg(data.error || 'Failed to update password.');
+        setChangeCredsMsg(data.error || 'Failed to update credentials.');
         return;
       }
       setPortalToken(data.token);
+      if (data.username) setLoggedInUsername(data.username);
+      setCurrUsernameInput('');
       setCurrPassInput('');
+      setNewUsernameInput('');
       setNewPassInput('');
-      setShowChangePassModal(false);
-      notify('Admin Portal password updated.');
+      setShowChangeCredsModal(false);
+      notify('Admin Log credentials updated.');
     } catch {
-      setChangePassMsg('Network error while updating password.');
+      setChangeCredsMsg('Network error while updating credentials.');
+    }
+  };
+
+  const handleConnectGoogleSync = async () => {
+    setActionError('');
+    try {
+      await loginWithGoogle();
+      notify('Google cloud sync connected.');
+    } catch {
+      setActionError('Google Sign-In was cancelled or blocked. Local Admin Log edits still work.');
     }
   };
 
@@ -360,7 +411,7 @@ export default function AdminDashboard() {
         notify(`Skipped ${file.name} (exceeds 50 MB limit)`);
         continue;
       }
-      const res = await uploadAnyFile(file, folder);
+      const res = await uploadAnyFile(file, folder, portalToken);
       results.push({
         url: res.url,
         path: res.storagePath,
@@ -372,9 +423,10 @@ export default function AdminDashboard() {
 
   const handleSaveFlat = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!portalToken) return;
     setActionError('');
 
-    const payload = {
+    const baseFlat = {
       flatNumber: flatForm.flatNumber.trim().slice(0, 40),
       showFlatNumberPublicly: Boolean(flatForm.showFlatNumberPublicly),
       configurationLabel: flatForm.configurationLabel.trim().slice(0, 30),
@@ -387,26 +439,45 @@ export default function AdminDashboard() {
       furnishingStatus: flatForm.furnishingStatus,
       availabilityStatus: flatForm.availabilityStatus,
       description: flatForm.description.trim().slice(0, 1500),
-      photos: flatForm.photos.slice(0, 15),
-      updatedAt: serverTimestamp()
+      photos: flatForm.photos.slice(0, 15)
     };
 
     try {
+      let nextFlats: FlatListing[];
       if (editingFlatId) {
-        await updateDoc(doc(db, 'flats', editingFlatId), payload);
-        notify('Flat updated successfully.');
+        if (isAdmin) {
+          await updateDoc(doc(db, 'flats', editingFlatId), {
+            ...baseFlat,
+            updatedAt: serverTimestamp()
+          });
+        }
+        nextFlats = flats.map((f) =>
+          f.id === editingFlatId ? { ...f, ...baseFlat, updatedAt: Date.now() } : f
+        );
+        notify('Flat updated live.');
       } else {
-        await addDoc(collection(db, 'flats'), {
-          ...payload,
-          createdAt: serverTimestamp()
-        });
-        notify('New flat published.');
+        let newId = `flat-${Date.now()}`;
+        if (isAdmin) {
+          const refDoc = await addDoc(collection(db, 'flats'), {
+            ...baseFlat,
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp()
+          });
+          newId = refDoc.id;
+        }
+        nextFlats = [
+          { id: newId, ...baseFlat, createdAt: Date.now(), updatedAt: Date.now() },
+          ...flats
+        ];
+        notify('New flat published live.');
       }
+
+      await saveSiteStateToServer({ flats: nextFlats }, portalToken);
       setFlatForm(EMPTY_FLAT);
       setEditingFlatId(null);
     } catch (error) {
-      setActionError('Could not save flat. Check numeric values and permissions.');
-      handleFirestoreError(error, OperationType.WRITE, 'flats');
+      setActionError('Could not save flat. Check numeric values and try again.');
+      if (isAdmin) handleFirestoreError(error, OperationType.WRITE, 'flats');
     }
   };
 
@@ -435,7 +506,7 @@ export default function AdminDashboard() {
   const handleAddFlatPhotoUrl = () => {
     const trimmed = flatPhotoUrlInput.trim();
     if (!isSafeImageUrl(trimmed)) {
-      setActionError('Please enter a valid https:// image URL.');
+      setActionError('Please enter a valid https:// or /uploads/ image URL.');
       return;
     }
     setFlatForm((prev) => ({
@@ -447,33 +518,50 @@ export default function AdminDashboard() {
   };
 
   const handleQuickFlatStatus = async (flatId: string, availabilityStatus: AvailabilityStatus) => {
+    if (!portalToken) return;
     try {
-      await updateDoc(doc(db, 'flats', flatId), {
-        availabilityStatus,
-        updatedAt: serverTimestamp()
-      });
+      if (isAdmin) {
+        await updateDoc(doc(db, 'flats', flatId), {
+          availabilityStatus,
+          updatedAt: serverTimestamp()
+        });
+      }
+      const nextFlats = flats.map((f) =>
+        f.id === flatId ? { ...f, availabilityStatus, updatedAt: Date.now() } : f
+      );
+      await saveSiteStateToServer({ flats: nextFlats }, portalToken);
       notify(`Flat marked as ${availabilityStatus}.`);
     } catch (error) {
-      handleFirestoreError(error, OperationType.UPDATE, `flats/${flatId}`);
+      if (isAdmin) handleFirestoreError(error, OperationType.UPDATE, `flats/${flatId}`);
     }
   };
 
   const handleSeedSampleFlats = async () => {
+    if (!portalToken) return;
     try {
-      for (const item of SAMPLE_FLATS_TEMPLATE) {
-        await addDoc(collection(db, 'flats'), {
-          ...item,
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp()
-        });
+      const seeded: FlatListing[] = [];
+      for (let i = 0; i < SAMPLE_FLATS_TEMPLATE.length; i += 1) {
+        const item = SAMPLE_FLATS_TEMPLATE[i];
+        let id = `octa-flat-${Date.now()}-${i}`;
+        if (isAdmin) {
+          const refDoc = await addDoc(collection(db, 'flats'), {
+            ...item,
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp()
+          });
+          id = refDoc.id;
+        }
+        seeded.push({ id, ...item, createdAt: Date.now(), updatedAt: Date.now() });
       }
-      notify('Inserted 2 editable sample flats.');
+      await saveSiteStateToServer({ flats: [...seeded, ...flats] }, portalToken);
+      notify('Loaded Flat 901 & Unit 02 into Admin Log.');
     } catch (error) {
-      handleFirestoreError(error, OperationType.CREATE, 'flats');
+      if (isAdmin) handleFirestoreError(error, OperationType.CREATE, 'flats');
     }
   };
 
   const saveBuildingProfileToFirestore = async (profileOverride?: BuildingProfile) => {
+    if (!portalToken) return;
     const source = profileOverride || buildingForm;
     setActionError('');
 
@@ -494,6 +582,8 @@ export default function AdminDashboard() {
       leasingPhoneDisplay: source.leasingPhoneDisplay.trim().slice(0, 60),
       heroImageUrl: source.heroImageUrl.trim().slice(0, 1000),
       aboutImageUrl: (source.aboutImageUrl || '').trim().slice(0, 1000),
+      brandLogoUrl: (source.brandLogoUrl || '').trim().slice(0, 1000),
+      visitHours: (source.visitHours || '').trim().slice(0, 120),
       mapEmbedUrl: source.mapEmbedUrl.trim().slice(0, 1000),
       mapShareUrl: (source.mapShareUrl || '').trim().slice(0, 1000),
       themeAccent: source.themeAccent || 'gold',
@@ -506,24 +596,31 @@ export default function AdminDashboard() {
         ...(source.sectionVisibility || {})
       },
       customSections: (source.customSections || []).slice(0, 12),
+      faqs: (source.faqs || DEFAULT_FAQS).slice(0, 20),
       commitments: (source.commitments || []).slice(0, 10),
       nearbyPlaces: (source.nearbyPlaces || []).slice(0, 12),
-      amenities: (source.amenities || []).slice(0, 24),
-      updatedAt: serverTimestamp()
+      amenities: (source.amenities || []).slice(0, 24)
     };
 
     try {
-      await setDoc(doc(db, 'building', 'profile'), payload);
-      if (ownerNotificationEmail.trim()) {
-        await setDoc(doc(db, 'privateConfig', 'notifications'), {
-          ownerEmail: ownerNotificationEmail.trim().slice(0, 160),
+      await saveSiteStateToServer({ building: payload }, portalToken);
+
+      if (isAdmin) {
+        await setDoc(doc(db, 'building', 'profile'), {
+          ...payload,
           updatedAt: serverTimestamp()
         });
+        if (ownerNotificationEmail.trim()) {
+          await setDoc(doc(db, 'privateConfig', 'notifications'), {
+            ownerEmail: ownerNotificationEmail.trim().slice(0, 160),
+            updatedAt: serverTimestamp()
+          });
+        }
       }
-      notify('Website & building settings published live.');
+      notify('Whole website changes saved live!');
     } catch (error) {
-      setActionError('Failed to save building settings.');
-      handleFirestoreError(error, OperationType.WRITE, 'building/profile');
+      setActionError('Failed to save website settings.');
+      if (isAdmin) handleFirestoreError(error, OperationType.WRITE, 'building/profile');
     }
   };
 
@@ -538,7 +635,7 @@ export default function AdminDashboard() {
     setUploadingHero(true);
     setActionError('');
     try {
-      const res = await uploadAnyFile(file, 'building');
+      const res = await uploadAnyFile(file, 'building', portalToken);
       setBuildingForm((prev) => ({ ...prev, heroImageUrl: res.url }));
       notify('Hero photograph uploaded. Save Building Settings to publish.');
     } catch (err) {
@@ -562,21 +659,33 @@ export default function AdminDashboard() {
 
   const handleGalleryUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files || []);
-    if (!files.length) return;
+    if (!files.length || !portalToken) return;
     setUploadingGallery(true);
     setActionError('');
     try {
       const uploaded = await uploadMediaBatch(files, 'gallery');
-      for (const item of uploaded) {
-        await addDoc(collection(db, 'gallery'), {
+      const newItems: GalleryPhoto[] = [];
+      for (let i = 0; i < uploaded.length; i += 1) {
+        const item = uploaded[i];
+        const basePhoto = {
           category: galleryCategory,
           caption: galleryCaption.trim().slice(0, 160),
           url: item.url,
           storagePath: item.path,
-          mediaType: item.mediaType,
-          createdAt: serverTimestamp()
-        });
+          mediaType: item.mediaType
+        };
+        let id = `gal-${Date.now()}-${i}`;
+        if (isAdmin) {
+          const refDoc = await addDoc(collection(db, 'gallery'), {
+            ...basePhoto,
+            createdAt: serverTimestamp()
+          });
+          id = refDoc.id;
+        }
+        newItems.push({ id, ...basePhoto, createdAt: Date.now() });
       }
+      const existingLive = hasLiveGallery ? gallery : [];
+      await saveSiteStateToServer({ gallery: [...newItems, ...existingLive] }, portalToken);
       setGalleryCaption('');
       notify(`Uploaded ${uploaded.length} gallery item(s).`);
     } catch (err) {
@@ -588,37 +697,56 @@ export default function AdminDashboard() {
   };
 
   const handleAddGalleryUrl = async () => {
+    if (!portalToken) return;
     const trimmed = galleryUrlInput.trim();
     if (!isSafePublicUrl(trimmed)) {
-      setActionError('Please enter a valid https:// media URL.');
+      setActionError('Please enter a valid https:// or /uploads/ media URL.');
       return;
     }
     const isVid = /\.(mp4|webm|mov)(\?.*)?$/i.test(trimmed);
+    const basePhoto = {
+      category: galleryCategory,
+      caption: galleryCaption.trim().slice(0, 160),
+      url: trimmed,
+      storagePath: '',
+      mediaType: (isVid ? 'video' : 'image') as 'image' | 'video'
+    };
     try {
-      await addDoc(collection(db, 'gallery'), {
-        category: galleryCategory,
-        caption: galleryCaption.trim().slice(0, 160),
-        url: trimmed,
-        storagePath: '',
-        mediaType: isVid ? 'video' : 'image',
-        createdAt: serverTimestamp()
-      });
+      let id = `gal-${Date.now()}`;
+      if (isAdmin) {
+        const refDoc = await addDoc(collection(db, 'gallery'), {
+          ...basePhoto,
+          createdAt: serverTimestamp()
+        });
+        id = refDoc.id;
+      }
+      const existingLive = hasLiveGallery ? gallery : [];
+      await saveSiteStateToServer(
+        { gallery: [{ id, ...basePhoto, createdAt: Date.now() }, ...existingLive] },
+        portalToken
+      );
       setGalleryUrlInput('');
       setGalleryCaption('');
       notify('Gallery item added.');
     } catch (error) {
-      handleFirestoreError(error, OperationType.CREATE, 'gallery');
+      if (isAdmin) handleFirestoreError(error, OperationType.CREATE, 'gallery');
     }
   };
 
   const handleUpdateGalleryCaption = async (photo: GalleryPhoto, caption: string) => {
+    if (!portalToken) return;
+    const clean = caption.trim().slice(0, 160);
     try {
-      await updateDoc(doc(db, 'gallery', photo.id), {
-        caption: caption.trim().slice(0, 160)
-      });
+      if (isAdmin) {
+        await updateDoc(doc(db, 'gallery', photo.id), { caption: clean });
+      }
+      const nextGallery = gallery.map((g) =>
+        g.id === photo.id ? { ...g, caption: clean } : g
+      );
+      await saveSiteStateToServer({ gallery: nextGallery }, portalToken);
       notify('Gallery caption updated.');
     } catch (error) {
-      handleFirestoreError(error, OperationType.UPDATE, `gallery/${photo.id}`);
+      if (isAdmin) handleFirestoreError(error, OperationType.UPDATE, `gallery/${photo.id}`);
     }
   };
 
@@ -641,7 +769,7 @@ export default function AdminDashboard() {
     if (!storagePath) return;
     if (provider === 'server' || !storagePath.includes('/')) {
       try {
-        const token = await auth.currentUser?.getIdToken();
+        const token = (await auth.currentUser?.getIdToken().catch(() => null)) || portalToken;
         if (token) {
           await fetch(`/api/uploads/${encodeURIComponent(storagePath)}`, {
             method: 'DELETE',
@@ -661,13 +789,19 @@ export default function AdminDashboard() {
   };
 
   const executeConfirmDelete = async () => {
-    if (!confirmDelete) return;
+    if (!confirmDelete || !portalToken) return;
     const target = confirmDelete;
     setConfirmDelete(null);
 
     try {
       if (target.type === 'flat') {
-        await deleteDoc(doc(db, 'flats', target.id));
+        if (isAdmin) {
+          await deleteDoc(doc(db, 'flats', target.id));
+        }
+        await saveSiteStateToServer(
+          { flats: flats.filter((f) => f.id !== target.id) },
+          portalToken
+        );
         notify('Flat listing deleted.');
       } else if (target.type === 'enquiry') {
         await deleteDoc(doc(db, 'enquiries', target.id));
@@ -675,29 +809,44 @@ export default function AdminDashboard() {
       } else if (target.type === 'gallery') {
         const gItem = target.extra as GalleryPhoto | undefined;
         await cleanupStoredFile(gItem?.storagePath);
-        await deleteDoc(doc(db, 'gallery', target.id));
+        if (isAdmin) {
+          await deleteDoc(doc(db, 'gallery', target.id));
+        }
+        await saveSiteStateToServer(
+          { gallery: gallery.filter((g) => g.id !== target.id) },
+          portalToken
+        );
         notify('Gallery item removed.');
       } else if (target.type === 'upload') {
         const uItem = target.extra as UploadedAsset | undefined;
         await cleanupStoredFile(uItem?.storagePath, uItem?.storageProvider);
-        await deleteDoc(doc(db, 'uploads', target.id));
+        if (isAdmin) {
+          await deleteDoc(doc(db, 'uploads', target.id));
+        }
+        await saveSiteStateToServer(
+          { uploads: activeUploads.filter((u) => u.id !== target.id) },
+          portalToken
+        );
         notify('Uploaded file deleted.');
       }
     } catch (error) {
-      handleFirestoreError(error, OperationType.DELETE, `${target.type}/${target.id}`);
+      if (isAdmin) {
+        handleFirestoreError(error, OperationType.DELETE, `${target.type}/${target.id}`);
+      }
     }
   };
 
-  if (authLoading || passcodeMode === 'loading') {
+  if (authLoading || authMode === 'loading') {
     return (
       <div className="min-h-screen bg-[#FAF9F6] flex items-center justify-center text-sm text-[#4F524F]">
-        Loading Owner Portal...
+        Loading Admin Log...
       </div>
     );
   }
 
+  // USERNAME + PASSWORD GATE FOR ADMIN LOG
   if (!portalToken) {
-    const isUnclaimed = passcodeMode === 'unclaimed';
+    const isUnclaimed = authMode === 'unclaimed';
     return (
       <div className="min-h-screen bg-[#F3EFEA] flex items-center justify-center p-4">
         <div className="bg-white rounded-2xl border border-[#E4DDD3] p-8 sm:p-10 w-full max-w-md space-y-6">
@@ -714,199 +863,127 @@ export default function AdminDashboard() {
               {isUnclaimed ? <KeyRound className="w-5 h-5" /> : <Lock className="w-5 h-5" />}
             </div>
             <h1 className="font-serif text-3xl text-[#1C1E1C]">
-              {isUnclaimed ? 'Set Admin Portal Password' : 'Enter Admin Portal Password'}
+              {isUnclaimed ? 'Set Up Admin Log Login' : 'Admin Log'}
             </h1>
             <p className="text-xs text-[#4F524F] mt-1.5 leading-relaxed">
               {isUnclaimed
-                ? 'No Admin Portal password has been set yet. Create your owner password below (minimum 8 characters) or set ADMIN_PASSCODE in Settings → Secrets for permanent protection.'
-                : 'Enter your Admin Portal access password to unlock owner management controls.'}
+                ? hasEnvPasscode
+                  ? 'Your ADMIN_PASSCODE secret is set. Create your Admin Log username and enter your passcode below (or set ADMIN_USERNAME in Settings → Secrets for permanent setup).'
+                  : 'Create your Admin Log username and password below (or set ADMIN_USERNAME and ADMIN_PASSCODE in Settings → Secrets for permanent access).'
+                : 'Sign in with your Admin Log username and password to edit the entire website, images, text, flats, and uploads.'}
             </p>
           </div>
 
-          {passcodeError && (
+          {loginError && (
             <div className="p-3 rounded-lg bg-red-50 border border-red-200 text-red-800 text-xs">
-              {passcodeError}
+              {loginError}
             </div>
           )}
 
           {isUnclaimed ? (
-            <form onSubmit={handleSetupPortalPasscode} className="space-y-4">
+            <form onSubmit={handleSetupCredentials} className="space-y-4">
               <div>
                 <label className="text-xs font-semibold text-[#1C1E1C] block mb-1">
-                  Create Admin Password *
+                  {hasEnvPasscode ? 'Choose Admin Username *' : 'Create Username *'}
+                </label>
+                <input
+                  type="text"
+                  required
+                  minLength={3}
+                  maxLength={60}
+                  autoComplete="username"
+                  placeholder="e.g., octa_admin"
+                  value={usernameInput}
+                  onChange={(e) => setUsernameInput(e.target.value)}
+                  className="w-full px-3.5 py-2.5 rounded-lg border border-[#E4DDD3] text-sm"
+                />
+              </div>
+
+              <div>
+                <label className="text-xs font-semibold text-[#1C1E1C] block mb-1">
+                  {hasEnvPasscode
+                    ? 'Enter Configured ADMIN_PASSCODE *'
+                    : 'Create Password * (min 8 chars)'}
                 </label>
                 <input
                   type="password"
                   required
-                  minLength={8}
+                  minLength={hasEnvPasscode ? 1 : 8}
                   maxLength={128}
-                  placeholder="Minimum 8 characters"
-                  value={portalPassInput}
-                  onChange={(e) => setPortalPassInput(e.target.value)}
+                  autoComplete="new-password"
+                  placeholder={hasEnvPasscode ? 'Enter your secret passcode' : 'Minimum 8 characters'}
+                  value={passwordInput}
+                  onChange={(e) => setPasswordInput(e.target.value)}
                   className="w-full px-3.5 py-2.5 rounded-lg border border-[#E4DDD3] text-sm"
                 />
               </div>
-              <div>
-                <label className="text-xs font-semibold text-[#1C1E1C] block mb-1">
-                  Confirm Password *
-                </label>
-                <input
-                  type="password"
-                  required
-                  minLength={8}
-                  maxLength={128}
-                  placeholder="Re-enter password"
-                  value={portalPassConfirm}
-                  onChange={(e) => setPortalPassConfirm(e.target.value)}
-                  className="w-full px-3.5 py-2.5 rounded-lg border border-[#E4DDD3] text-sm"
-                />
-              </div>
+
+              {!hasEnvPasscode && (
+                <div>
+                  <label className="text-xs font-semibold text-[#1C1E1C] block mb-1">
+                    Confirm Password *
+                  </label>
+                  <input
+                    type="password"
+                    required
+                    minLength={8}
+                    maxLength={128}
+                    autoComplete="new-password"
+                    placeholder="Re-enter password"
+                    value={passwordConfirmInput}
+                    onChange={(e) => setPasswordConfirmInput(e.target.value)}
+                    className="w-full px-3.5 py-2.5 rounded-lg border border-[#E4DDD3] text-sm"
+                  />
+                </div>
+              )}
+
               <button
                 type="submit"
-                disabled={passcodeBusy}
+                disabled={loginBusy}
                 className="w-full py-3 px-4 rounded-lg bg-[#1C1E1C] hover:bg-[#B68D40] text-white font-medium text-sm transition-colors cursor-pointer disabled:opacity-60"
               >
-                {passcodeBusy ? 'Saving...' : 'Save Password & Continue'}
+                {loginBusy ? 'Creating Login...' : 'Create Login & Open Admin Log'}
               </button>
             </form>
           ) : (
-            <form onSubmit={handleUnlockPortal} className="space-y-4">
+            <form onSubmit={handleLogin} className="space-y-4">
               <div>
                 <label className="text-xs font-semibold text-[#1C1E1C] block mb-1">
-                  Admin Portal Password *
+                  Username *
+                </label>
+                <input
+                  type="text"
+                  required
+                  autoComplete="username"
+                  placeholder="Enter admin username"
+                  value={usernameInput}
+                  onChange={(e) => setUsernameInput(e.target.value)}
+                  className="w-full px-3.5 py-2.5 rounded-lg border border-[#E4DDD3] text-sm"
+                />
+              </div>
+              <div>
+                <label className="text-xs font-semibold text-[#1C1E1C] block mb-1">
+                  Password *
                 </label>
                 <input
                   type="password"
                   required
-                  placeholder="Enter your admin password"
-                  value={portalPassInput}
-                  onChange={(e) => setPortalPassInput(e.target.value)}
+                  autoComplete="current-password"
+                  placeholder="Enter admin password"
+                  value={passwordInput}
+                  onChange={(e) => setPasswordInput(e.target.value)}
                   className="w-full px-3.5 py-2.5 rounded-lg border border-[#E4DDD3] text-sm"
                 />
               </div>
               <button
                 type="submit"
-                disabled={passcodeBusy}
+                disabled={loginBusy}
                 className="w-full py-3 px-4 rounded-lg bg-[#1C1E1C] hover:bg-[#B68D40] text-white font-medium text-sm transition-colors cursor-pointer disabled:opacity-60"
               >
-                {passcodeBusy ? 'Verifying...' : 'Unlock Admin Portal'}
+                {loginBusy ? 'Signing In...' : 'Sign In to Admin Log'}
               </button>
             </form>
           )}
-        </div>
-      </div>
-    );
-  }
-
-  if (!user) {
-    return (
-      <div className="min-h-screen bg-[#F3EFEA] flex items-center justify-center p-4">
-        <div className="bg-white rounded-2xl border border-[#E4DDD3] p-8 sm:p-10 w-full max-w-md space-y-6">
-          <div className="flex items-center justify-between">
-            <Link
-              to="/"
-              className="inline-flex items-center gap-1.5 text-xs text-[#4F524F] hover:text-[#1C1E1C]"
-            >
-              <ArrowLeft className="w-3.5 h-3.5" />
-              <span>Back to Property Website</span>
-            </Link>
-            <button
-              type="button"
-              onClick={() => setPortalToken(null)}
-              className="text-xs text-[#936F2D] hover:underline cursor-pointer"
-            >
-              Lock Portal
-            </button>
-          </div>
-
-          <div>
-            <h1 className="font-serif text-3xl text-[#1C1E1C]">Verify Owner Account</h1>
-            <p className="text-xs text-[#4F524F] mt-1.5 leading-relaxed">
-              Portal password verified. Sign in with your authorized owner account (<strong>pratikumar9119@gmail.com</strong>) to enable live database editing.
-            </p>
-          </div>
-
-          {authError && (
-            <div className="p-3 rounded-lg bg-red-50 border border-red-200 text-red-800 text-xs">
-              {authError}
-            </div>
-          )}
-
-          <button
-            type="button"
-            onClick={handleGoogleLogin}
-            className="w-full py-3 px-4 rounded-lg bg-[#1C1E1C] hover:bg-[#B68D40] text-white font-medium text-sm transition-colors cursor-pointer"
-          >
-            Continue with Google
-          </button>
-
-          <div className="border-t border-[#E4DDD3] pt-4">
-            <button
-              type="button"
-              onClick={() => setShowEmailLogin((v) => !v)}
-              className="text-xs text-[#4F524F] hover:text-[#1C1E1C] underline cursor-pointer"
-            >
-              {showEmailLogin ? 'Hide Email & Password Sign-In' : 'Use Email & Password instead'}
-            </button>
-
-            {showEmailLogin && (
-              <form onSubmit={handleEmailLogin} className="space-y-3 mt-4">
-                <p className="text-[11px] text-[#4F524F] leading-relaxed bg-[#FAF9F6] p-2.5 rounded-lg border border-[#E4DDD3]">
-                  Requires Email/Password sign-in enabled in your Firebase Console → Authentication → Sign-in method for <strong>pratikumar9119@gmail.com</strong>.
-                </p>
-                <input
-                  type="email"
-                  required
-                  placeholder="Admin Email"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  className="w-full px-3.5 py-2.5 rounded-lg border border-[#E4DDD3] text-sm"
-                />
-                <input
-                  type="password"
-                  required
-                  placeholder="Password"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  className="w-full px-3.5 py-2.5 rounded-lg border border-[#E4DDD3] text-sm"
-                />
-                <button
-                  type="submit"
-                  className="w-full py-2.5 rounded-lg border border-[#1C1E1C] text-[#1C1E1C] hover:bg-[#1C1E1C] hover:text-white text-sm font-medium transition-colors cursor-pointer"
-                >
-                  Sign In with Password
-                </button>
-              </form>
-            )}
-          </div>
-        </div>
-      </div>
-    );
-  }
-
-  if (!isAdmin) {
-    return (
-      <div className="min-h-screen bg-[#F3EFEA] flex items-center justify-center p-4">
-        <div className="bg-white rounded-2xl border border-[#E4DDD3] p-8 max-w-md text-center space-y-4">
-          <h2 className="font-serif text-2xl text-[#1C1E1C]">Access Restricted</h2>
-          <p className="text-sm text-[#4F524F] leading-relaxed">
-            Signed in as <strong>{user.email}</strong>, which is not authorized as an owner administrator for this building.
-          </p>
-          <div className="flex justify-center gap-3 pt-2">
-            <Link
-              to="/"
-              className="px-5 py-2.5 rounded-lg border border-[#E4DDD3] text-xs font-medium text-[#1C1E1C]"
-            >
-              Return Home
-            </Link>
-            <button
-              type="button"
-              onClick={logout}
-              className="px-5 py-2.5 rounded-lg bg-[#1C1E1C] text-white text-xs font-medium cursor-pointer"
-            >
-              Sign Out
-            </button>
-          </div>
         </div>
       </div>
     );
@@ -916,8 +993,8 @@ export default function AdminDashboard() {
     <div className="min-h-screen bg-[#FAF9F6]">
       {/* Top Bar */}
       <header className="bg-[#1C1E1C] text-white border-b border-white/10 sticky top-0 z-30">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-4">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
             <Link
               to="/"
               className="text-xs px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-[#F3EFEA] inline-flex items-center gap-1.5 whitespace-nowrap"
@@ -925,23 +1002,48 @@ export default function AdminDashboard() {
               <ArrowLeft className="w-3.5 h-3.5" />
               <span>Public Website</span>
             </Link>
-            <h1 className="font-serif text-xl sm:text-2xl whitespace-nowrap hidden sm:block">
-              Owner Management Dashboard
-            </h1>
+            <div>
+              <h1 className="font-serif text-xl sm:text-2xl whitespace-nowrap leading-none">
+                Admin Log
+              </h1>
+              {loggedInUsername && (
+                <p className="text-[11px] text-[#D4B475] hidden sm:block mt-0.5">
+                  Signed in as {loggedInUsername}
+                </p>
+              )}
+            </div>
           </div>
 
           <div className="flex items-center gap-2">
-            {passcodeMode === 'claimed' && (
+            {!isAdmin ? (
+              <button
+                type="button"
+                onClick={handleConnectGoogleSync}
+                title="Optional: Link Google Owner Account for Firestore cloud sync & tenant enquiries"
+                className="inline-flex items-center gap-1.5 text-xs px-3 py-2 rounded-lg bg-[#B68D40] hover:bg-[#936F2D] text-white transition-colors cursor-pointer whitespace-nowrap"
+              >
+                <Cloud className="w-3.5 h-3.5" />
+                <span className="hidden md:inline">Connect Google Sync</span>
+              </button>
+            ) : (
+              <span className="hidden md:inline-flex items-center gap-1.5 text-xs px-3 py-2 rounded-lg bg-emerald-950/60 border border-emerald-500/30 text-emerald-300 whitespace-nowrap">
+                <UserCheck className="w-3.5 h-3.5" />
+                <span>{user?.email}</span>
+              </span>
+            )}
+
+            {authMode === 'claimed' && (
               <button
                 type="button"
                 onClick={() => {
-                  setChangePassMsg('');
-                  setShowChangePassModal(true);
+                  setChangeCredsMsg('');
+                  setCurrUsernameInput(loggedInUsername);
+                  setShowChangeCredsModal(true);
                 }}
                 className="inline-flex items-center gap-1.5 text-xs px-3 py-2 rounded-lg bg-white/10 hover:bg-white/20 transition-colors cursor-pointer whitespace-nowrap"
               >
                 <KeyRound className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">Change Password</span>
+                <span className="hidden sm:inline">Change Login</span>
               </button>
             )}
 
@@ -958,9 +1060,9 @@ export default function AdminDashboard() {
               type="button"
               onClick={() => {
                 setPortalToken(null);
-                void logout();
+                if (user) void logout();
               }}
-              className="inline-flex items-center gap-2 text-xs px-4 py-2 rounded-lg bg-white/10 hover:bg-red-600/80 transition-colors cursor-pointer whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 text-xs px-3.5 py-2 rounded-lg bg-white/10 hover:bg-red-600/80 transition-colors cursor-pointer whitespace-nowrap"
             >
               <LogOut className="w-3.5 h-3.5" />
               <span>Sign Out</span>
@@ -976,19 +1078,31 @@ export default function AdminDashboard() {
         </div>
       )}
 
-      {/* Change Admin Portal Password Modal */}
-      {showChangePassModal && (
+      {/* Change Admin Log Credentials Modal */}
+      {showChangeCredsModal && (
         <div className="fixed inset-0 z-50 bg-[#1C1E1C]/70 flex items-center justify-center p-4">
           <form
-            onSubmit={handleChangePortalPasscode}
+            onSubmit={handleChangeCredentials}
             className="bg-white rounded-2xl border border-[#E4DDD3] p-6 max-w-sm w-full space-y-4"
           >
-            <h3 className="font-serif text-2xl text-[#1C1E1C]">Change Portal Password</h3>
-            {changePassMsg && (
+            <h3 className="font-serif text-2xl text-[#1C1E1C]">Update Admin Log Login</h3>
+            {changeCredsMsg && (
               <div className="p-2.5 rounded-lg bg-red-50 border border-red-200 text-red-800 text-xs">
-                {changePassMsg}
+                {changeCredsMsg}
               </div>
             )}
+            <div>
+              <label className="text-xs font-semibold text-[#1C1E1C] block mb-1">
+                Current Username
+              </label>
+              <input
+                type="text"
+                required
+                value={currUsernameInput}
+                onChange={(e) => setCurrUsernameInput(e.target.value)}
+                className="w-full px-3 py-2 rounded-lg border border-[#E4DDD3] text-sm"
+              />
+            </div>
             <div>
               <label className="text-xs font-semibold text-[#1C1E1C] block mb-1">
                 Current Password
@@ -1003,22 +1117,36 @@ export default function AdminDashboard() {
             </div>
             <div>
               <label className="text-xs font-semibold text-[#1C1E1C] block mb-1">
-                New Password (min 8 chars)
+                New Username (leave blank to keep current)
               </label>
               <input
-                type="password"
-                required
-                minLength={8}
-                maxLength={128}
-                value={newPassInput}
-                onChange={(e) => setNewPassInput(e.target.value)}
+                type="text"
+                minLength={3}
+                maxLength={60}
+                value={newUsernameInput}
+                onChange={(e) => setNewUsernameInput(e.target.value)}
                 className="w-full px-3 py-2 rounded-lg border border-[#E4DDD3] text-sm"
               />
             </div>
+            {!hasEnvPasscode && (
+              <div>
+                <label className="text-xs font-semibold text-[#1C1E1C] block mb-1">
+                  New Password (min 8 chars, optional)
+                </label>
+                <input
+                  type="password"
+                  minLength={8}
+                  maxLength={128}
+                  value={newPassInput}
+                  onChange={(e) => setNewPassInput(e.target.value)}
+                  className="w-full px-3 py-2 rounded-lg border border-[#E4DDD3] text-sm"
+                />
+              </div>
+            )}
             <div className="flex justify-end gap-2.5 pt-2">
               <button
                 type="button"
-                onClick={() => setShowChangePassModal(false)}
+                onClick={() => setShowChangeCredsModal(false)}
                 className="px-4 py-2 rounded-lg border border-[#E4DDD3] text-xs font-medium text-[#1C1E1C] cursor-pointer"
               >
                 Cancel
@@ -1027,7 +1155,7 @@ export default function AdminDashboard() {
                 type="submit"
                 className="px-4 py-2 rounded-lg bg-[#1C1E1C] hover:bg-[#B68D40] text-white text-xs font-medium cursor-pointer"
               >
-                Update Password
+                Save Credentials
               </button>
             </div>
           </form>
@@ -1073,12 +1201,16 @@ export default function AdminDashboard() {
         {/* Section Tabs */}
         <div className="flex flex-wrap gap-2 mb-8 border-b border-[#E4DDD3] pb-4">
           {[
-            { id: 'flats' as const, label: `Flats (${flats.length})`, icon: Home },
-            { id: 'enquiries' as const, label: `Enquiries (${enquiries.length})`, icon: Inbox },
-            { id: 'building' as const, label: 'Building & Amenities', icon: Building2 },
             { id: 'website' as const, label: 'Edit Whole Website', icon: Layout },
+            { id: 'flats' as const, label: `Flats (${flats.length})`, icon: Home },
+            { id: 'building' as const, label: 'Building & Amenities', icon: Building2 },
             { id: 'gallery' as const, label: 'Gallery (Photos & Videos)', icon: ImageIcon },
-            { id: 'uploads' as const, label: `Upload Anything (${uploads.length})`, icon: FolderUp }
+            {
+              id: 'uploads' as const,
+              label: `Upload Anything (${activeUploads.length})`,
+              icon: FolderUp
+            },
+            { id: 'enquiries' as const, label: `Enquiries (${enquiries.length})`, icon: Inbox }
           ].map((t) => {
             const Icon = t.icon;
             return (
@@ -1099,7 +1231,20 @@ export default function AdminDashboard() {
           })}
         </div>
 
-        {/* TAB 1: FLATS */}
+        {/* TAB 1: EDIT WHOLE WEBSITE */}
+        {tab === 'website' && (
+          <WebsiteEditorTab
+            buildingForm={buildingForm}
+            setBuildingForm={setBuildingForm}
+            onSaveProfile={saveBuildingProfileToFirestore}
+            portalToken={portalToken}
+            uploadedImages={uploadedImages}
+            notify={notify}
+            setActionError={setActionError}
+          />
+        )}
+
+        {/* TAB 2: FLATS */}
         {tab === 'flats' && (
           <div className="grid lg:grid-cols-12 gap-8">
             <form
@@ -1133,7 +1278,7 @@ export default function AdminDashboard() {
                     type="text"
                     required
                     maxLength={40}
-                    placeholder="e.g., 204"
+                    placeholder="e.g., 901"
                     value={flatForm.flatNumber}
                     onChange={(e) =>
                       setFlatForm({ ...flatForm, flatNumber: e.target.value })
@@ -1149,7 +1294,7 @@ export default function AdminDashboard() {
                     type="text"
                     required
                     maxLength={40}
-                    placeholder="e.g., 2nd Floor"
+                    placeholder="e.g., 1st Floor"
                     value={flatForm.floorNumber}
                     onChange={(e) =>
                       setFlatForm({ ...flatForm, floorNumber: e.target.value })
@@ -1203,7 +1348,7 @@ export default function AdminDashboard() {
                     onChange={(e) =>
                       setFlatForm({ ...flatForm, bedrooms: Number(e.target.value) })
                     }
-                    className="w-full px-3 py-2 rounded-lg border border-[#E4DDD3] text-sm tabular-nums"
+                    className="w-full px-3 py-2 rounded-lg border border-[#E4DDD3] text-sm"
                   />
                 </div>
                 <div>
@@ -1219,12 +1364,12 @@ export default function AdminDashboard() {
                     onChange={(e) =>
                       setFlatForm({ ...flatForm, bathrooms: Number(e.target.value) })
                     }
-                    className="w-full px-3 py-2 rounded-lg border border-[#E4DDD3] text-sm tabular-nums"
+                    className="w-full px-3 py-2 rounded-lg border border-[#E4DDD3] text-sm"
                   />
                 </div>
                 <div>
                   <label className="text-xs font-semibold text-[#1C1E1C] block mb-1">
-                    Carpet (sq. ft.)
+                    Area (sq.ft.)
                   </label>
                   <input
                     type="number"
@@ -1234,7 +1379,7 @@ export default function AdminDashboard() {
                     onChange={(e) =>
                       setFlatForm({ ...flatForm, carpetAreaSqFt: e.target.value })
                     }
-                    className="w-full px-3 py-2 rounded-lg border border-[#E4DDD3] text-sm tabular-nums"
+                    className="w-full px-3 py-2 rounded-lg border border-[#E4DDD3] text-sm"
                   />
                 </div>
               </div>
@@ -1242,18 +1387,17 @@ export default function AdminDashboard() {
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="text-xs font-semibold text-[#1C1E1C] block mb-1">
-                    Monthly Rent (INR)
+                    Monthly Rent (INR) *
                   </label>
                   <input
                     type="number"
                     min={0}
-                    max={10000000}
                     required
                     value={flatForm.monthlyRent}
                     onChange={(e) =>
                       setFlatForm({ ...flatForm, monthlyRent: e.target.value })
                     }
-                    className="w-full px-3 py-2 rounded-lg border border-[#E4DDD3] text-sm tabular-nums"
+                    className="w-full px-3 py-2 rounded-lg border border-[#E4DDD3] text-sm"
                   />
                 </div>
                 <div>
@@ -1263,12 +1407,11 @@ export default function AdminDashboard() {
                   <input
                     type="number"
                     min={0}
-                    max={50000000}
                     value={flatForm.securityDeposit}
                     onChange={(e) =>
                       setFlatForm({ ...flatForm, securityDeposit: e.target.value })
                     }
-                    className="w-full px-3 py-2 rounded-lg border border-[#E4DDD3] text-sm tabular-nums"
+                    className="w-full px-3 py-2 rounded-lg border border-[#E4DDD3] text-sm"
                   />
                 </div>
               </div>
@@ -1276,7 +1419,7 @@ export default function AdminDashboard() {
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="text-xs font-semibold text-[#1C1E1C] block mb-1">
-                    Furnishing Status
+                    Furnishing
                   </label>
                   <select
                     value={flatForm.furnishingStatus}
@@ -1316,7 +1459,7 @@ export default function AdminDashboard() {
 
               <div>
                 <label className="text-xs font-semibold text-[#1C1E1C] block mb-1">
-                  Description / Highlights
+                  Description
                 </label>
                 <textarea
                   rows={3}
@@ -1325,33 +1468,32 @@ export default function AdminDashboard() {
                   onChange={(e) =>
                     setFlatForm({ ...flatForm, description: e.target.value })
                   }
-                  placeholder="Modular kitchen, wardrobes, balcony orientation..."
                   className="w-full px-3 py-2 rounded-lg border border-[#E4DDD3] text-sm"
                 />
               </div>
 
-              <div className="space-y-2.5">
-                <label className="text-xs font-semibold text-[#1C1E1C] block">
+              <div>
+                <label className="text-xs font-semibold text-[#1C1E1C] block mb-2">
                   Flat Photographs
                 </label>
-                <div className="flex flex-wrap items-center gap-2">
-                  <label className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg border border-dashed border-[#B68D40] text-xs font-medium text-[#1C1E1C] cursor-pointer hover:bg-[#F3EFEA]">
-                    <Upload className="w-4 h-4 text-[#B68D40]" />
-                    <span>{uploadingFlatPhotos ? 'Uploading...' : 'Upload Photos'}</span>
-                    <input
-                      type="file"
-                      accept="image/*"
-                      multiple
-                      onChange={handleFlatPhotoUpload}
-                      className="hidden"
-                    />
-                  </label>
-                </div>
-
-                <div className="flex gap-2">
+                <label className="flex items-center justify-center gap-2 px-4 py-3 rounded-lg border border-dashed border-[#B68D40] text-xs font-medium text-[#1C1E1C] hover:bg-[#F3EFEA] cursor-pointer">
+                  <Upload className="w-4 h-4 text-[#B68D40]" />
+                  <span>
+                    {uploadingFlatPhotos ? 'Uploading...' : 'Upload Flat Photos'}
+                  </span>
                   <input
-                    type="url"
-                    placeholder="Or paste https:// photo URL"
+                    type="file"
+                    accept="image/*"
+                    multiple
+                    onChange={handleFlatPhotoUpload}
+                    className="hidden"
+                  />
+                </label>
+
+                <div className="flex gap-2 mt-2">
+                  <input
+                    type="text"
+                    placeholder="Or paste image URL"
                     value={flatPhotoUrlInput}
                     onChange={(e) => setFlatPhotoUrlInput(e.target.value)}
                     className="flex-1 px-3 py-1.5 rounded-lg border border-[#E4DDD3] text-xs"
@@ -1359,30 +1501,30 @@ export default function AdminDashboard() {
                   <button
                     type="button"
                     onClick={handleAddFlatPhotoUrl}
-                    className="px-3 py-1.5 rounded-lg bg-[#F3EFEA] border border-[#E4DDD3] text-xs font-medium cursor-pointer"
+                    className="px-3 py-1.5 rounded-lg bg-[#F3EFEA] text-xs font-medium text-[#1C1E1C] cursor-pointer"
                   >
-                    Add URL
+                    Add
                   </button>
                 </div>
 
                 {flatForm.photos.length > 0 && (
-                  <div className="flex flex-wrap gap-2 pt-1">
+                  <div className="grid grid-cols-4 gap-2 mt-3">
                     {flatForm.photos.map((url, idx) => (
-                      <div
-                        key={idx}
-                        className="relative w-16 h-16 rounded-lg overflow-hidden border border-[#E4DDD3]"
-                      >
-                        <SafeImage src={url} alt="" className="w-full h-full object-cover" />
+                      <div key={idx} className="relative aspect-square rounded-lg overflow-hidden border border-[#E4DDD3]">
+                        <SafeImage
+                          src={url}
+                          alt={`Flat photo ${idx + 1}`}
+                          className="w-full h-full object-cover"
+                        />
                         <button
                           type="button"
-                          aria-label="Remove photo"
                           onClick={() =>
-                            setFlatForm((prev) => ({
-                              ...prev,
-                              photos: prev.photos.filter((_, i) => i !== idx)
-                            }))
+                            setFlatForm({
+                              ...flatForm,
+                              photos: flatForm.photos.filter((_, i) => i !== idx)
+                            })
                           }
-                          className="absolute top-0.5 right-0.5 bg-black/75 text-white rounded w-4 h-4 flex items-center justify-center text-xs cursor-pointer"
+                          className="absolute top-1 right-1 w-5 h-5 rounded bg-[#1C1E1C]/80 text-white text-xs flex items-center justify-center cursor-pointer"
                         >
                           ×
                         </button>
@@ -1394,60 +1536,61 @@ export default function AdminDashboard() {
 
               <button
                 type="submit"
-                className="w-full py-3 rounded-lg bg-[#1C1E1C] hover:bg-[#B68D40] text-white font-medium text-sm transition-colors flex items-center justify-center gap-2 cursor-pointer"
+                className="w-full py-3 px-4 rounded-lg bg-[#1C1E1C] hover:bg-[#B68D40] text-white font-medium text-sm transition-colors flex items-center justify-center gap-2 cursor-pointer"
               >
                 <Plus className="w-4 h-4" />
-                <span>{editingFlatId ? 'Update Flat Listing' : 'Publish Flat'}</span>
+                <span>{editingFlatId ? 'Update Flat' : 'Publish Flat'}</span>
               </button>
             </form>
 
-            {/* Existing Flats List */}
             <div className="lg:col-span-7 space-y-4">
               {flats.length === 0 ? (
                 <div className="bg-white rounded-2xl border border-[#E4DDD3] p-8 text-center space-y-4">
-                  <p className="text-[#4F524F] text-sm">
-                    No live flats have been saved to the database yet (the public page is showing your default OCTA APARTMENT units).
+                  <h3 className="font-serif text-2xl text-[#1C1E1C]">
+                    Manage OCTA APARTMENT Units
+                  </h3>
+                  <p className="text-sm text-[#4F524F] max-w-md mx-auto">
+                    Your website displays Flat 901 &amp; Unit 02 by default. Load them into your editable list or add a custom flat on the left.
                   </p>
                   <button
                     type="button"
                     onClick={handleSeedSampleFlats}
-                    className="px-5 py-2.5 rounded-lg bg-[#F3EFEA] border border-[#E4DDD3] text-xs font-semibold text-[#1C1E1C] hover:border-[#B68D40] cursor-pointer"
+                    className="px-5 py-2.5 rounded-lg bg-[#B68D40] hover:bg-[#936F2D] text-white text-xs font-medium cursor-pointer"
                   >
-                    Load OCTA APARTMENT Units (Flat 901 & Unit 02) to Edit
+                    Load Flat 901 &amp; Unit 02 into Editor
                   </button>
                 </div>
               ) : (
                 flats.map((flat) => (
                   <div
                     key={flat.id}
-                    className="bg-white rounded-2xl border border-[#E4DDD3] p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+                    className="bg-white rounded-2xl border border-[#E4DDD3] p-5 flex flex-col sm:flex-row gap-5 items-start sm:items-center justify-between"
                   >
                     <div className="flex items-center gap-4">
-                      <SafeImage
-                        src={flat.photos?.[0] || ''}
-                        alt={`Flat ${flat.flatNumber}`}
-                        className="w-20 h-20 rounded-xl object-cover bg-[#F3EFEA] shrink-0"
-                      />
+                      <div className="w-24 h-20 rounded-xl overflow-hidden bg-[#F3EFEA] shrink-0">
+                        <SafeImage
+                          src={flat.photos?.[0] || ''}
+                          alt={`Flat ${flat.flatNumber}`}
+                          className="w-full h-full object-cover"
+                        />
+                      </div>
                       <div>
-                        <h3 className="font-serif text-xl text-[#1C1E1C]">
-                          Flat {flat.flatNumber} ({flat.bedrooms} BHK)
+                        <div className="text-xs font-semibold text-[#936F2D]">
+                          {flat.availabilityStatus} · {flat.floorNumber}
+                        </div>
+                        <h3 className="font-serif text-2xl text-[#1C1E1C]">
+                          Flat {flat.flatNumber} ({flat.configurationLabel || `${flat.bedrooms} BHK`})
                         </h3>
-                        <p className="text-xs text-[#4F524F] tabular-nums">
-                          {flat.floorNumber} · {flat.carpetAreaSqFt} sq.ft ·{' '}
+                        <p className="text-xs text-[#4F524F] mt-0.5 tabular-nums">
+                          {flat.monthlyRent > 0 ? `${formatINR(flat.monthlyRent)} / mo` : 'On Enquiry'} ·{' '}
                           {flat.furnishingStatus}
-                        </p>
-                        <p className="text-sm font-bold text-[#1C1E1C] tabular-nums mt-1">
-                          {formatINR(flat.monthlyRent)} / mo{' '}
-                          <span className="text-xs font-normal text-[#4F524F]">
-                            (Deposit: {formatINR(flat.securityDeposit)})
-                          </span>
                         </p>
                       </div>
                     </div>
 
-                    <div className="flex flex-wrap items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto justify-end">
                       <select
-                        aria-label={`Change availability for Flat ${flat.flatNumber}`}
+                        aria-label={`Change status for Flat ${flat.flatNumber}`}
                         value={flat.availabilityStatus}
                         onChange={(e) =>
                           handleQuickFlatStatus(
@@ -1455,7 +1598,7 @@ export default function AdminDashboard() {
                             e.target.value as AvailabilityStatus
                           )
                         }
-                        className="px-3 py-1.5 rounded-lg border border-[#E4DDD3] text-xs font-medium bg-[#FAF9F6]"
+                        className="px-3 py-1.5 rounded-lg border border-[#E4DDD3] text-xs bg-[#FAF9F6]"
                       >
                         <option value="Available">Available</option>
                         <option value="Reserved">Reserved</option>
@@ -1472,16 +1615,15 @@ export default function AdminDashboard() {
                             configurationLabel: flat.configurationLabel || `${flat.bedrooms} BHK`,
                             bedrooms: flat.bedrooms,
                             bathrooms: flat.bathrooms,
-                            carpetAreaSqFt: String(flat.carpetAreaSqFt ?? 0),
-                            monthlyRent: String(flat.monthlyRent ?? 0),
-                            securityDeposit: String(flat.securityDeposit ?? 0),
+                            carpetAreaSqFt: String(flat.carpetAreaSqFt),
+                            monthlyRent: String(flat.monthlyRent),
+                            securityDeposit: String(flat.securityDeposit),
                             floorNumber: flat.floorNumber,
                             furnishingStatus: flat.furnishingStatus,
                             availabilityStatus: flat.availabilityStatus,
                             description: flat.description || '',
                             photos: flat.photos || []
                           });
-                          window.scrollTo({ top: 0, behavior: 'smooth' });
                         }}
                         className="p-2 rounded-lg border border-[#E4DDD3] hover:border-[#B68D40] text-[#1C1E1C] cursor-pointer"
                         title="Edit flat"
@@ -1511,106 +1653,6 @@ export default function AdminDashboard() {
           </div>
         )}
 
-        {/* TAB 2: ENQUIRIES */}
-        {tab === 'enquiries' && (
-          <div className="space-y-4">
-            {enquiries.length === 0 ? (
-              <div className="bg-white rounded-2xl border border-[#E4DDD3] p-10 text-center text-[#4F524F] text-sm">
-                No rental enquiries received yet.
-              </div>
-            ) : (
-              enquiries.map((enq) => (
-                <div
-                  key={enq.id}
-                  className="bg-white rounded-2xl border border-[#E4DDD3] p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-5"
-                >
-                  <div className="space-y-1.5">
-                    <div className="flex flex-wrap items-center gap-2.5 text-xs text-[#4F524F]">
-                      <h3 className="font-serif text-2xl text-[#1C1E1C] mr-1">
-                        {enq.fullName}
-                      </h3>
-                      <span className="font-semibold text-[#936F2D]">
-                        {enq.status || 'New'}
-                      </span>
-                      <span aria-hidden="true">·</span>
-                      <span className="tabular-nums">
-                        {formatFirestoreDate(enq.createdAt)}
-                      </span>
-                    </div>
-
-                    <p className="text-sm text-[#1C1E1C]">
-                      <strong>Flat:</strong> {enq.preferredFlatLabel} ·{' '}
-                      <strong>Move-in:</strong> {enq.moveInDate} ·{' '}
-                      <strong>Request:</strong> {enq.visitPreference}
-                    </p>
-                    <p className="text-xs text-[#4F524F] tabular-nums">
-                      Mobile: <strong>{enq.mobile}</strong>
-                      {enq.whatsapp ? ` · WhatsApp: ${enq.whatsapp}` : ''}
-                    </p>
-                    {enq.message && (
-                      <p className="text-sm text-[#4F524F] border-t border-[#E4DDD3] pt-2.5 mt-2.5">
-                        {enq.message}
-                      </p>
-                    )}
-                  </div>
-
-                  <div className="flex flex-wrap items-center gap-2 shrink-0">
-                    <a
-                      href={`tel:${enq.mobile}`}
-                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-[#E4DDD3] text-[#1C1E1C] hover:border-[#1C1E1C] text-xs font-medium"
-                    >
-                      <Phone className="w-3.5 h-3.5" />
-                      <span>Call</span>
-                    </a>
-
-                    <a
-                      href={buildWhatsAppUrl(
-                        enq.whatsapp || enq.mobile,
-                        `Hello ${enq.fullName}, thank you for your enquiry regarding ${enq.preferredFlatLabel}.`
-                      )}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#25D366] text-white text-xs font-medium"
-                    >
-                      <MessageCircle className="w-3.5 h-3.5" />
-                      <span>WhatsApp</span>
-                    </a>
-
-                    <select
-                      aria-label={`Update status for ${enq.fullName}`}
-                      value={enq.status || 'New'}
-                      onChange={(e) =>
-                        handleEnquiryStatus(enq.id, e.target.value as EnquiryStatus)
-                      }
-                      className="px-3 py-2 rounded-lg border border-[#E4DDD3] text-xs bg-[#FAF9F6]"
-                    >
-                      <option value="New">New</option>
-                      <option value="Contacted">Contacted</option>
-                      <option value="Visit Scheduled">Visit Scheduled</option>
-                      <option value="Closed">Closed</option>
-                    </select>
-
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setConfirmDelete({
-                          type: 'enquiry',
-                          id: enq.id,
-                          label: `enquiry from ${enq.fullName}`
-                        })
-                      }
-                      className="p-2 rounded-lg border border-[#E4DDD3] hover:border-red-400 text-red-600 cursor-pointer"
-                      title="Delete enquiry"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
-                  </div>
-                </div>
-              ))
-            )}
-          </div>
-        )}
-
         {/* TAB 3: BUILDING & AMENITIES */}
         {tab === 'building' && (
           <form
@@ -1619,7 +1661,7 @@ export default function AdminDashboard() {
           >
             {!hasLiveBuilding && (
               <div className="p-4 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs">
-                Showing editable default template values. Replace these fields with your actual building information and save to publish live.
+                Showing editable default OCTA APARTMENT values. Edit any field and click Save Building Settings to publish live.
               </div>
             )}
 
@@ -1726,7 +1768,6 @@ export default function AdminDashboard() {
                 <input
                   type="text"
                   maxLength={40}
-                  placeholder="e.g., 02 Available"
                   value={buildingForm.unitsOpenDisplay || ''}
                   onChange={(e) =>
                     setBuildingForm({ ...buildingForm, unitsOpenDisplay: e.target.value })
@@ -1742,7 +1783,6 @@ export default function AdminDashboard() {
                 <input
                   type="text"
                   maxLength={60}
-                  placeholder="e.g., Monthly Paying · Direct Lease"
                   value={buildingForm.paymentModel || ''}
                   onChange={(e) =>
                     setBuildingForm({ ...buildingForm, paymentModel: e.target.value })
@@ -1758,7 +1798,6 @@ export default function AdminDashboard() {
                 <input
                   type="text"
                   maxLength={20}
-                  placeholder="9198XXXXXXXX"
                   value={buildingForm.leasingWhatsApp}
                   onChange={(e) =>
                     setBuildingForm({ ...buildingForm, leasingWhatsApp: e.target.value })
@@ -1769,7 +1808,24 @@ export default function AdminDashboard() {
 
               <div>
                 <label className="text-xs font-semibold text-[#1C1E1C] block mb-1">
-                  Private Owner Email (Enquiry Alerts Only)
+                  Display Phone Label (Footer)
+                </label>
+                <input
+                  type="text"
+                  maxLength={60}
+                  value={buildingForm.leasingPhoneDisplay}
+                  onChange={(e) =>
+                    setBuildingForm({ ...buildingForm, leasingPhoneDisplay: e.target.value })
+                  }
+                  className="w-full px-4 py-2.5 rounded-lg border border-[#E4DDD3] text-sm"
+                />
+              </div>
+            </div>
+
+            {isAdmin && (
+              <div>
+                <label className="text-xs font-semibold text-[#1C1E1C] block mb-1">
+                  Private Owner Notification Email (Saved securely in Cloud)
                 </label>
                 <input
                   type="email"
@@ -1780,7 +1836,7 @@ export default function AdminDashboard() {
                   className="w-full px-4 py-2.5 rounded-lg border border-[#E4DDD3] text-sm"
                 />
               </div>
-            </div>
+            )}
 
             <div>
               <label className="text-xs font-semibold text-[#1C1E1C] block mb-1">
@@ -1852,7 +1908,6 @@ export default function AdminDashboard() {
                 <input
                   type="url"
                   maxLength={1000}
-                  placeholder="https://share.google/..."
                   value={buildingForm.mapShareUrl || ''}
                   onChange={(e) =>
                     setBuildingForm({ ...buildingForm, mapShareUrl: e.target.value })
@@ -2121,18 +2176,7 @@ export default function AdminDashboard() {
           </form>
         )}
 
-        {/* TAB 4: EDIT WHOLE WEBSITE */}
-        {tab === 'website' && (
-          <WebsiteEditorTab
-            buildingForm={buildingForm}
-            setBuildingForm={setBuildingForm}
-            onSaveProfile={saveBuildingProfileToFirestore}
-            notify={notify}
-            setActionError={setActionError}
-          />
-        )}
-
-        {/* TAB 5: GALLERY (PHOTOS & VIDEOS) */}
+        {/* TAB 4: GALLERY (PHOTOS & VIDEOS) */}
         {tab === 'gallery' && (
           <div className="space-y-8">
             <div className="bg-white rounded-2xl border border-[#E4DDD3] p-6 space-y-4">
@@ -2189,8 +2233,8 @@ export default function AdminDashboard() {
 
               <div className="flex flex-col sm:flex-row gap-2 pt-2 border-t border-[#E4DDD3]">
                 <input
-                  type="url"
-                  placeholder="Or paste an https:// photograph or video URL to add directly"
+                  type="text"
+                  placeholder="Or paste an https:// or /uploads/ photograph or video URL"
                   value={galleryUrlInput}
                   onChange={(e) => setGalleryUrlInput(e.target.value)}
                   className="flex-1 px-3 py-2 rounded-lg border border-[#E4DDD3] text-xs"
@@ -2259,7 +2303,7 @@ export default function AdminDashboard() {
                       <input
                         type="text"
                         defaultValue={photo.caption || ''}
-                        placeholder="Add caption & press Enter"
+                        placeholder="Add caption & blur to save"
                         onBlur={(e) => {
                           if (e.target.value !== (photo.caption || '')) {
                             void handleUpdateGalleryCaption(photo, e.target.value);
@@ -2279,10 +2323,16 @@ export default function AdminDashboard() {
           </div>
         )}
 
-        {/* TAB 6: UPLOAD ANYTHING LIBRARY */}
+        {/* TAB 5: UPLOAD ANYTHING LIBRARY */}
         {tab === 'uploads' && (
           <UploadsLibraryTab
-            uploads={uploads}
+            uploads={activeUploads}
+            portalToken={portalToken}
+            isAdmin={isAdmin}
+            onSaveServerUploads={async (nextUploads) => {
+              if (!portalToken) return;
+              await saveSiteStateToServer({ uploads: nextUploads }, portalToken);
+            }}
             notify={notify}
             setActionError={setActionError}
             onRequestDelete={(item) =>
@@ -2303,22 +2353,165 @@ export default function AdminDashboard() {
               setBuildingForm(updated);
               await saveBuildingProfileToFirestore(updated);
             }}
+            onAssignAsLogo={async (url) => {
+              const updated = { ...buildingForm, brandLogoUrl: url };
+              setBuildingForm(updated);
+              await saveBuildingProfileToFirestore(updated);
+            }}
             onAddToGallery={async (item) => {
+              if (!portalToken) return;
+              const basePhoto = {
+                category: 'Building Exterior' as GalleryCategory,
+                caption: item.title.slice(0, 160),
+                url: item.url,
+                storagePath: '',
+                mediaType: (item.mediaKind === 'video' ? 'video' : 'image') as
+                  | 'image'
+                  | 'video'
+              };
               try {
-                await addDoc(collection(db, 'gallery'), {
-                  category: 'Building Exterior',
-                  caption: item.title.slice(0, 160),
-                  url: item.url,
-                  storagePath: '',
-                  mediaType: item.mediaKind === 'video' ? 'video' : 'image',
-                  createdAt: serverTimestamp()
-                });
+                let id = `gal-${Date.now()}`;
+                if (isAdmin) {
+                  const refDoc = await addDoc(collection(db, 'gallery'), {
+                    ...basePhoto,
+                    createdAt: serverTimestamp()
+                  });
+                  id = refDoc.id;
+                }
+                const existingLive = hasLiveGallery ? gallery : [];
+                await saveSiteStateToServer(
+                  { gallery: [{ id, ...basePhoto, createdAt: Date.now() }, ...existingLive] },
+                  portalToken
+                );
                 notify(`Added "${item.title}" to Gallery.`);
               } catch (error) {
-                handleFirestoreError(error, OperationType.CREATE, 'gallery');
+                if (isAdmin) handleFirestoreError(error, OperationType.CREATE, 'gallery');
               }
             }}
           />
+        )}
+
+        {/* TAB 6: ENQUIRIES */}
+        {tab === 'enquiries' && (
+          <div className="space-y-4">
+            {!isAdmin ? (
+              <div className="bg-white rounded-2xl border border-[#E4DDD3] p-8 sm:p-10 text-center max-w-lg mx-auto space-y-4">
+                <div className="w-12 h-12 rounded-xl bg-[#F3EFEA] text-[#B68D40] flex items-center justify-center mx-auto">
+                  <Cloud className="w-6 h-6" />
+                </div>
+                <h3 className="font-serif text-2xl text-[#1C1E1C]">
+                  Connect Google Owner Sync for Tenant Enquiries
+                </h3>
+                <p className="text-xs sm:text-sm text-[#4F524F] leading-relaxed">
+                  Prospective tenant mobile numbers and messages are stored privately in Firestore. Click below to sign in with <strong>pratikumar9119@gmail.com</strong> and view enquiries.
+                </p>
+                <div className="flex flex-wrap justify-center gap-3 pt-1">
+                  <button
+                    type="button"
+                    onClick={handleConnectGoogleSync}
+                    className="px-5 py-2.5 rounded-lg bg-[#1C1E1C] hover:bg-[#B68D40] text-white text-xs font-medium cursor-pointer transition-colors"
+                  >
+                    Connect Google (pratikumar9119@gmail.com)
+                  </button>
+                  <Link
+                    to="/"
+                    className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-lg border border-[#E4DDD3] text-xs font-medium text-[#1C1E1C]"
+                  >
+                    <ExternalLink className="w-3.5 h-3.5" />
+                    <span>View Live Site</span>
+                  </Link>
+                </div>
+              </div>
+            ) : enquiries.length === 0 ? (
+              <div className="bg-white rounded-2xl border border-[#E4DDD3] p-10 text-center text-sm text-[#4F524F]">
+                No tenant enquiries received yet.
+              </div>
+            ) : (
+              enquiries.map((enq) => (
+                <div
+                  key={enq.id}
+                  className="bg-white rounded-2xl border border-[#E4DDD3] p-6 flex flex-col lg:flex-row gap-5 lg:items-center justify-between"
+                >
+                  <div className="space-y-1.5">
+                    <div className="flex flex-wrap items-center gap-2 text-xs">
+                      <span className="font-semibold text-[#936F2D]">
+                        {enq.status || 'New'}
+                      </span>
+                      <span className="text-[#4F524F]">· {enq.visitPreference}</span>
+                      <span className="text-[#4F524F]">
+                        · {formatFirestoreDate(enq.createdAt)}
+                      </span>
+                    </div>
+                    <h3 className="font-serif text-2xl text-[#1C1E1C]">
+                      {enq.fullName} —{' '}
+                      <span className="text-[#4F524F] font-sans text-base font-normal">
+                        {enq.preferredFlatLabel}
+                      </span>
+                    </h3>
+                    <p className="text-xs text-[#4F524F]">
+                      Mobile: <strong className="text-[#1C1E1C]">{enq.mobile}</strong>
+                      {enq.whatsapp ? ` · WhatsApp: ${enq.whatsapp}` : ''} · Move-in:{' '}
+                      <strong className="text-[#1C1E1C]">{enq.moveInDate}</strong>
+                    </p>
+                    {enq.message && (
+                      <p className="text-sm text-[#4F524F] pt-1 max-w-2xl">{enq.message}</p>
+                    )}
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+                    <a
+                      href={`tel:${enq.mobile}`}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-[#E4DDD3] text-xs font-medium text-[#1C1E1C] hover:border-[#1C1E1C]"
+                    >
+                      <Phone className="w-3.5 h-3.5" />
+                      <span>Call</span>
+                    </a>
+                    <a
+                      href={buildWhatsAppUrl(
+                        enq.whatsapp || enq.mobile,
+                        `Hello ${enq.fullName}, thank you for enquiring about ${enq.preferredFlatLabel} at ${building.buildingName}.`
+                      )}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#25D366] text-white text-xs font-medium"
+                    >
+                      <MessageCircle className="w-3.5 h-3.5" />
+                      <span>WhatsApp</span>
+                    </a>
+
+                    <select
+                      aria-label={`Update status for ${enq.fullName}`}
+                      value={enq.status || 'New'}
+                      onChange={(e) =>
+                        handleEnquiryStatus(enq.id, e.target.value as EnquiryStatus)
+                      }
+                      className="px-3 py-2 rounded-lg border border-[#E4DDD3] text-xs bg-[#FAF9F6]"
+                    >
+                      <option value="New">New</option>
+                      <option value="Contacted">Contacted</option>
+                      <option value="Visit Scheduled">Visit Scheduled</option>
+                      <option value="Closed">Closed</option>
+                    </select>
+
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setConfirmDelete({
+                          type: 'enquiry',
+                          id: enq.id,
+                          label: `enquiry from ${enq.fullName}`
+                        })
+                      }
+                      className="p-2 rounded-lg border border-[#E4DDD3] hover:border-red-400 text-red-600 cursor-pointer"
+                      title="Delete enquiry"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
         )}
       </div>
     </div>

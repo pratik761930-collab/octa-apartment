@@ -27,21 +27,29 @@ import SafeImage from '../SafeImage';
 
 interface UploadsLibraryTabProps {
   uploads: UploadedAsset[];
+  portalToken: string | null;
+  isAdmin: boolean;
+  onSaveServerUploads: (next: UploadedAsset[]) => Promise<void>;
   notify: (msg: string) => void;
   setActionError: (msg: string) => void;
   onRequestDelete: (item: UploadedAsset) => void;
   onAssignAsHero: (url: string) => Promise<void>;
   onAssignAsAbout: (url: string) => Promise<void>;
+  onAssignAsLogo: (url: string) => Promise<void>;
   onAddToGallery: (item: UploadedAsset) => Promise<void>;
 }
 
 export default function UploadsLibraryTab({
   uploads,
+  portalToken,
+  isAdmin,
+  onSaveServerUploads,
   notify,
   setActionError,
   onRequestDelete,
   onAssignAsHero,
   onAssignAsAbout,
+  onAssignAsLogo,
   onAddToGallery
 }: UploadsLibraryTabProps) {
   const [titleInput, setTitleInput] = useState('');
@@ -57,16 +65,17 @@ export default function UploadsLibraryTab({
     setUploading(true);
     setActionError('');
     let count = 0;
+    const addedItems: UploadedAsset[] = [];
 
     try {
       for (const file of files) {
-        const res = await uploadAnyFile(file, 'uploads');
+        const res = await uploadAnyFile(file, 'uploads', portalToken);
         const cleanTitle =
           files.length === 1 && titleInput.trim()
             ? titleInput.trim().slice(0, 160)
             : file.name.replace(/\.[^/.]+$/, '').slice(0, 160) || file.name.slice(0, 160);
 
-        await addDoc(collection(db, 'uploads'), {
+        const baseRecord = {
           title: cleanTitle,
           description: descInput.trim().slice(0, 500),
           fileName: res.fileName.slice(0, 200),
@@ -76,11 +85,29 @@ export default function UploadsLibraryTab({
           url: res.url.slice(0, 1000),
           storagePath: res.storagePath.slice(0, 400),
           storageProvider: res.storageProvider,
-          showOnWebsite: showPublicly,
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp()
+          showOnWebsite: showPublicly
+        };
+
+        let docId = `up-${Date.now()}-${count}`;
+        if (isAdmin) {
+          const refDoc = await addDoc(collection(db, 'uploads'), {
+            ...baseRecord,
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp()
+          });
+          docId = refDoc.id;
+        }
+        addedItems.push({
+          id: docId,
+          ...baseRecord,
+          createdAt: Date.now(),
+          updatedAt: Date.now()
         });
         count += 1;
+      }
+
+      if (addedItems.length > 0) {
+        await onSaveServerUploads([...addedItems, ...uploads]);
       }
 
       setTitleInput('');
@@ -106,21 +133,33 @@ export default function UploadsLibraryTab({
     const guessedName = trimmed.split('/').pop()?.split('?')[0] || 'external-file';
     const mediaKind = detectMediaKind('', guessedName);
 
+    const baseRecord = {
+      title: (titleInput.trim() || guessedName).slice(0, 160),
+      description: descInput.trim().slice(0, 500),
+      fileName: guessedName.slice(0, 200),
+      fileType: 'application/octet-stream',
+      mediaKind,
+      sizeBytes: 0,
+      url: trimmed.slice(0, 1000),
+      storagePath: '',
+      storageProvider: 'external' as const,
+      showOnWebsite: showPublicly
+    };
+
     try {
-      await addDoc(collection(db, 'uploads'), {
-        title: (titleInput.trim() || guessedName).slice(0, 160),
-        description: descInput.trim().slice(0, 500),
-        fileName: guessedName.slice(0, 200),
-        fileType: 'application/octet-stream',
-        mediaKind,
-        sizeBytes: 0,
-        url: trimmed.slice(0, 1000),
-        storagePath: '',
-        storageProvider: 'external',
-        showOnWebsite: showPublicly,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp()
-      });
+      let docId = `ext-${Date.now()}`;
+      if (isAdmin) {
+        const refDoc = await addDoc(collection(db, 'uploads'), {
+          ...baseRecord,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp()
+        });
+        docId = refDoc.id;
+      }
+      await onSaveServerUploads([
+        { id: docId, ...baseRecord, createdAt: Date.now(), updatedAt: Date.now() },
+        ...uploads
+      ]);
       setExternalUrl('');
       setTitleInput('');
       setDescInput('');
@@ -131,13 +170,19 @@ export default function UploadsLibraryTab({
   };
 
   const handleToggleWebsiteVisibility = async (item: UploadedAsset) => {
+    const nextVal = !item.showOnWebsite;
     try {
-      await updateDoc(doc(db, 'uploads', item.id), {
-        showOnWebsite: !item.showOnWebsite,
-        updatedAt: serverTimestamp()
-      });
+      if (isAdmin) {
+        await updateDoc(doc(db, 'uploads', item.id), {
+          showOnWebsite: nextVal,
+          updatedAt: serverTimestamp()
+        });
+      }
+      await onSaveServerUploads(
+        uploads.map((u) => (u.id === item.id ? { ...u, showOnWebsite: nextVal } : u))
+      );
       notify(
-        !item.showOnWebsite
+        nextVal
           ? `"${item.title}" is now visible on your public website.`
           : `"${item.title}" hidden from public website.`
       );
@@ -165,7 +210,7 @@ export default function UploadsLibraryTab({
             Upload Any File, Photo, Video, PDF or Brochure
           </h2>
           <p className="text-xs text-[#4F524F] mt-1">
-            Upload images, walkthrough videos, floor plans, PDFs, rental terms, spreadsheets, or audio. Choose whether each file appears publicly under &ldquo;Documents, Brochures & Videos&rdquo; or keep it private in your library to copy links anywhere.
+            Upload images, walkthrough videos, logos, floor plans, PDFs, or audio. Assign any image directly as Hero Photo, About Photo, Brand Logo, or Gallery item.
           </p>
         </div>
 
@@ -373,6 +418,13 @@ export default function UploadsLibraryTab({
                           className="text-[11px] px-2.5 py-1 rounded bg-[#FAF9F6] border border-[#E4DDD3] hover:border-[#B68D40] text-[#1C1E1C] cursor-pointer"
                         >
                           Set as About Photo
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onAssignAsLogo(item.url)}
+                          className="text-[11px] px-2.5 py-1 rounded bg-[#FAF9F6] border border-[#E4DDD3] hover:border-[#B68D40] text-[#1C1E1C] cursor-pointer"
+                        >
+                          Set as Logo
                         </button>
                       </>
                     )}

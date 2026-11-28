@@ -16,13 +16,53 @@ if (!fs.existsSync(UPLOAD_DIR)) {
   fs.mkdirSync(UPLOAD_DIR, { recursive: true });
 }
 
+const DATA_DIR = path.resolve(process.cwd(), 'data');
+if (!fs.existsSync(DATA_DIR)) {
+  fs.mkdirSync(DATA_DIR, { recursive: true });
+}
+const SITE_STATE_FILE = path.resolve(DATA_DIR, 'site-state.json');
+
 const ADMIN_EMAIL = 'pratikumar9119@gmail.com';
-const BLOCKED_EXTENSIONS = new Set(['.html', '.htm', '.xhtml', '.js', '.mjs', '.cjs', '.svg', '.php', '.exe', '.sh', '.bat']);
-const INLINE_SAFE_EXTENSIONS = new Set(['.jpg', '.jpeg', '.png', '.webp', '.gif', '.mp4', '.webm', '.mov', '.mp3', '.wav', '.ogg', '.pdf']);
+const BLOCKED_EXTENSIONS = new Set([
+  '.html',
+  '.htm',
+  '.xhtml',
+  '.js',
+  '.mjs',
+  '.cjs',
+  '.svg',
+  '.php',
+  '.exe',
+  '.sh',
+  '.bat'
+]);
+const INLINE_SAFE_EXTENSIONS = new Set([
+  '.jpg',
+  '.jpeg',
+  '.png',
+  '.webp',
+  '.gif',
+  '.mp4',
+  '.webm',
+  '.mov',
+  '.mp3',
+  '.wav',
+  '.ogg',
+  '.pdf'
+]);
 
 // In-memory HMAC signing secret (falls back to cryptographically random bytes)
-const TOKEN_SIGNING_SECRET = process.env.SESSION_SECRET || crypto.randomBytes(32).toString('hex');
-let claimedPasscodeRecord: { salt: string; hash: string } | null = null;
+const TOKEN_SIGNING_SECRET =
+  process.env.SESSION_SECRET || crypto.randomBytes(32).toString('hex');
+
+interface ClaimedAdminRecord {
+  usernameNormalized: string;
+  usernameDisplay: string;
+  salt: string;
+  hash: string;
+}
+
+let claimedAdminRecord: ClaimedAdminRecord | null = null;
 const unlockAttempts = new Map<string, { count: number; resetAt: number }>();
 
 function hashPasscode(passcode: string, saltHex?: string): { salt: string; hash: string } {
@@ -44,32 +84,53 @@ function timingSafeTextEqual(a: string, b: string): boolean {
   return crypto.timingSafeEqual(hashA, hashB);
 }
 
-function signPortalToken(): { token: string; expiresAt: number } {
+function signPortalToken(username: string): { token: string; expiresAt: number } {
   const expiresAt = Date.now() + 8 * 60 * 60 * 1000;
-  const payload = Buffer.from(JSON.stringify({ role: 'portal_admin', exp: expiresAt })).toString('base64url');
-  const sig = crypto.createHmac('sha256', TOKEN_SIGNING_SECRET).update(payload).digest('base64url');
+  const payload = Buffer.from(
+    JSON.stringify({ role: 'admin_log', username, exp: expiresAt })
+  ).toString('base64url');
+  const sig = crypto
+    .createHmac('sha256', TOKEN_SIGNING_SECRET)
+    .update(payload)
+    .digest('base64url');
   return { token: `${payload}.${sig}`, expiresAt };
 }
 
-function verifyPortalToken(authHeader = ''): boolean {
-  if (!authHeader.startsWith('Bearer ')) return false;
+function verifyPortalTokenPayload(
+  authHeader = ''
+): { valid: boolean; username?: string } {
+  if (!authHeader.startsWith('Bearer ')) return { valid: false };
   const raw = authHeader.slice(7).trim();
   const parts = raw.split('.');
-  if (parts.length !== 2) return false;
+  if (parts.length !== 2) return { valid: false };
   const [payload, sig] = parts;
-  const expectedSig = crypto.createHmac('sha256', TOKEN_SIGNING_SECRET).update(payload).digest('base64url');
+  const expectedSig = crypto
+    .createHmac('sha256', TOKEN_SIGNING_SECRET)
+    .update(payload)
+    .digest('base64url');
   const sigBuf = Buffer.from(sig);
   const expBuf = Buffer.from(expectedSig);
-  if (sigBuf.length !== expBuf.length || !crypto.timingSafeEqual(sigBuf, expBuf)) return false;
+  if (sigBuf.length !== expBuf.length || !crypto.timingSafeEqual(sigBuf, expBuf)) {
+    return { valid: false };
+  }
   try {
     const parsed = JSON.parse(Buffer.from(payload, 'base64url').toString('utf-8')) as {
       role?: string;
+      username?: string;
       exp?: number;
     };
-    return parsed.role === 'portal_admin' && typeof parsed.exp === 'number' && parsed.exp > Date.now();
+    const ok =
+      (parsed.role === 'admin_log' || parsed.role === 'portal_admin') &&
+      typeof parsed.exp === 'number' &&
+      parsed.exp > Date.now();
+    return ok ? { valid: true, username: parsed.username || 'Admin' } : { valid: false };
   } catch {
-    return false;
+    return { valid: false };
   }
+}
+
+function verifyPortalToken(authHeader = ''): boolean {
+  return verifyPortalTokenPayload(authHeader).valid;
 }
 
 function getFirebaseApiKey(): string {
@@ -114,6 +175,47 @@ async function verifyAdminBearerToken(req: Request): Promise<boolean> {
   }
 }
 
+async function verifyAdminRequest(req: Request): Promise<boolean> {
+  if (verifyPortalToken(req.headers.authorization || '')) return true;
+  return verifyAdminBearerToken(req);
+}
+
+interface StoredSiteState {
+  building?: Record<string, unknown>;
+  flats?: unknown[];
+  gallery?: unknown[];
+  uploads?: unknown[];
+  buildingUpdatedAtMs?: number;
+  flatsUpdatedAtMs?: number;
+  galleryUpdatedAtMs?: number;
+  uploadsUpdatedAtMs?: number;
+}
+
+function readSiteState(): StoredSiteState {
+  try {
+    if (!SITE_STATE_FILE.startsWith(DATA_DIR + path.sep) || !fs.existsSync(SITE_STATE_FILE)) {
+      return {};
+    }
+    const raw = fs.readFileSync(SITE_STATE_FILE, 'utf-8');
+    const parsed = JSON.parse(raw) as StoredSiteState;
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+function writeSiteState(state: StoredSiteState): void {
+  if (!SITE_STATE_FILE.startsWith(DATA_DIR + path.sep)) {
+    throw new Error('Invalid state storage path');
+  }
+  const tmpFile = path.resolve(DATA_DIR, `site-state.${Date.now()}.tmp.json`);
+  if (!tmpFile.startsWith(DATA_DIR + path.sep)) {
+    throw new Error('Invalid temp path');
+  }
+  fs.writeFileSync(tmpFile, JSON.stringify(state, null, 2), 'utf-8');
+  fs.renameSync(tmpFile, SITE_STATE_FILE);
+}
+
 function escapeHtml(str: unknown): string {
   return String(str ?? '')
     .replace(/&/g, '&amp;')
@@ -146,14 +248,14 @@ async function startServer() {
     res.sendFile(resolved);
   });
 
-  // Admin authenticated universal file upload fallback (supports up to 25 MB)
+  // Admin Log authenticated universal file upload (supports up to 25 MB)
   app.post(
     '/api/uploads',
     express.raw({ limit: '25mb', type: '*/*' }),
     async (req: Request, res: Response) => {
-      const authorized = await verifyAdminBearerToken(req);
+      const authorized = await verifyAdminRequest(req);
       if (!authorized) {
-        res.status(403).json({ error: 'Admin authorization required' });
+        res.status(403).json({ error: 'Admin Log authorization required' });
         return;
       }
 
@@ -162,19 +264,26 @@ async function startServer() {
         return;
       }
 
-      const contentType = String(req.headers['content-type'] || 'application/octet-stream').toLowerCase();
+      const contentType = String(
+        req.headers['content-type'] || 'application/octet-stream'
+      ).toLowerCase();
       if (
         contentType.includes('text/html') ||
         contentType.includes('javascript') ||
         contentType.includes('image/svg')
       ) {
-        res.status(400).json({ error: 'Active web script files are not allowed for security.' });
+        res
+          .status(400)
+          .json({ error: 'Active web script files are not allowed for security.' });
         return;
       }
 
       const headerName = String(req.headers['x-file-name'] || 'upload.bin');
       const rawExt = path.extname(path.basename(headerName)).toLowerCase();
-      const safeExt = /^[.a-z0-9]{1,12}$/.test(rawExt) && !BLOCKED_EXTENSIONS.has(rawExt) ? rawExt : '.bin';
+      const safeExt =
+        /^[.a-z0-9]{1,12}$/.test(rawExt) && !BLOCKED_EXTENSIONS.has(rawExt)
+          ? rawExt
+          : '.bin';
       if (BLOCKED_EXTENSIONS.has(rawExt)) {
         res.status(400).json({ error: 'Executable or HTML/SVG files are blocked.' });
         return;
@@ -196,9 +305,9 @@ async function startServer() {
   );
 
   app.delete('/api/uploads/:filename', async (req: Request, res: Response) => {
-    const authorized = await verifyAdminBearerToken(req);
+    const authorized = await verifyAdminRequest(req);
     if (!authorized) {
-      res.status(403).json({ error: 'Admin authorization required' });
+      res.status(403).json({ error: 'Admin Log authorization required' });
       return;
     }
     const rawName = String(req.params.filename || '');
@@ -213,64 +322,196 @@ async function startServer() {
     res.status(200).json({ deleted: true });
   });
 
+  // Public website CMS overrides (building profile/text/images, flats, gallery, uploads)
+  app.get('/api/site-data', (_req: Request, res: Response) => {
+    res.status(200).json(readSiteState());
+  });
+
+  app.put(
+    '/api/site-data',
+    express.json({ limit: '1mb' }),
+    async (req: Request, res: Response) => {
+      const authorized = await verifyAdminRequest(req);
+      if (!authorized) {
+        res.status(403).json({ error: 'Admin Log sign-in required to save website changes.' });
+        return;
+      }
+
+      const body = req.body as Record<string, unknown> | undefined;
+      if (!body || typeof body !== 'object' || Array.isArray(body)) {
+        res.status(400).json({ error: 'Invalid payload.' });
+        return;
+      }
+
+      const current = readSiteState();
+      const now = Date.now();
+      const nextState: StoredSiteState = { ...current };
+
+      if (body.building && typeof body.building === 'object' && !Array.isArray(body.building)) {
+        nextState.building = body.building as Record<string, unknown>;
+        nextState.buildingUpdatedAtMs = now;
+      }
+      if (Array.isArray(body.flats)) {
+        nextState.flats = body.flats.slice(0, 100);
+        nextState.flatsUpdatedAtMs = now;
+      }
+      if (Array.isArray(body.gallery)) {
+        nextState.gallery = body.gallery.slice(0, 200);
+        nextState.galleryUpdatedAtMs = now;
+      }
+      if (Array.isArray(body.uploads)) {
+        nextState.uploads = body.uploads.slice(0, 200);
+        nextState.uploadsUpdatedAtMs = now;
+      }
+
+      writeSiteState(nextState);
+      res.status(200).json({ ok: true, state: nextState });
+    }
+  );
+
+  app.delete('/api/site-data/reset', async (req: Request, res: Response) => {
+    const authorized = await verifyAdminRequest(req);
+    if (!authorized) {
+      res.status(403).json({ error: 'Admin Log authorization required.' });
+      return;
+    }
+    if (SITE_STATE_FILE.startsWith(DATA_DIR + path.sep) && fs.existsSync(SITE_STATE_FILE)) {
+      fs.unlinkSync(SITE_STATE_FILE);
+    }
+    res.status(200).json({ reset: true });
+  });
+
   app.use(express.json({ limit: '32kb' }));
 
-  app.get('/api/admin/passcode-status', (_req: Request, res: Response) => {
+  const getAuthStatusPayload = () => {
+    const envUsername = (process.env.ADMIN_USERNAME || '').trim();
     const envPasscode = (process.env.ADMIN_PASSCODE || '').trim();
-    if (envPasscode) {
-      res.status(200).json({ configured: true, mode: 'env' });
-      return;
+    const hasEnvPair = Boolean(envUsername && envPasscode);
+    if (hasEnvPair) {
+      return {
+        configured: true,
+        mode: 'env' as const,
+        hasEnvUsername: true,
+        hasEnvPasscode: true
+      };
     }
-    if (claimedPasscodeRecord) {
-      res.status(200).json({ configured: true, mode: 'claimed' });
-      return;
+    if (claimedAdminRecord) {
+      return {
+        configured: true,
+        mode: 'claimed' as const,
+        hasEnvUsername: Boolean(envUsername),
+        hasEnvPasscode: Boolean(envPasscode)
+      };
     }
-    res.status(200).json({ configured: false, mode: 'unclaimed' });
+    return {
+      configured: false,
+      mode: 'unclaimed' as const,
+      hasEnvUsername: Boolean(envUsername),
+      hasEnvPasscode: Boolean(envPasscode)
+    };
+  };
+
+  app.get('/api/admin/auth-status', (_req: Request, res: Response) => {
+    res.status(200).json(getAuthStatusPayload());
+  });
+
+  app.get('/api/admin/passcode-status', (_req: Request, res: Response) => {
+    res.status(200).json(getAuthStatusPayload());
   });
 
   app.get('/api/admin/verify-token', (req: Request, res: Response) => {
-    const valid = verifyPortalToken(req.headers.authorization || '');
-    res.status(200).json({ valid });
+    const result = verifyPortalTokenPayload(req.headers.authorization || '');
+    res.status(200).json(result);
   });
 
-  app.post('/api/admin/setup-passcode', (req: Request, res: Response) => {
+  app.post('/api/admin/setup-credentials', (req: Request, res: Response) => {
+    const envUsername = (process.env.ADMIN_USERNAME || '').trim();
     const envPasscode = (process.env.ADMIN_PASSCODE || '').trim();
-    if (envPasscode || claimedPasscodeRecord) {
-      res.status(409).json({ error: 'Admin password is already configured.' });
+
+    if ((envUsername && envPasscode) || claimedAdminRecord) {
+      res.status(409).json({ error: 'Admin Log credentials are already configured.' });
       return;
     }
+
+    const rawUsername = typeof req.body?.username === 'string' ? req.body.username.trim() : '';
     const passcode = typeof req.body?.passcode === 'string' ? req.body.passcode : '';
-    if (passcode.length < 8 || passcode.length > 128) {
+
+    if (rawUsername.length < 3 || rawUsername.length > 60) {
+      res.status(400).json({ error: 'Username must be between 3 and 60 characters.' });
+      return;
+    }
+
+    if (envPasscode) {
+      if (!timingSafeTextEqual(passcode, envPasscode)) {
+        res.status(401).json({
+          error: 'Password must match your configured ADMIN_PASSCODE secret to bind this username.'
+        });
+        return;
+      }
+    } else if (passcode.length < 8 || passcode.length > 128) {
       res.status(400).json({ error: 'Password must be between 8 and 128 characters.' });
       return;
     }
-    claimedPasscodeRecord = hashPasscode(passcode);
-    const { token, expiresAt } = signPortalToken();
-    res.status(200).json({ token, expiresAt, mode: 'claimed' });
+
+    const hashed = hashPasscode(passcode);
+    claimedAdminRecord = {
+      usernameNormalized: rawUsername.toLowerCase(),
+      usernameDisplay: rawUsername,
+      salt: hashed.salt,
+      hash: hashed.hash
+    };
+    const { token, expiresAt } = signPortalToken(claimedAdminRecord.usernameDisplay);
+    res.status(200).json({
+      token,
+      expiresAt,
+      mode: 'claimed',
+      username: claimedAdminRecord.usernameDisplay
+    });
   });
 
-  app.post('/api/admin/unlock', (req: Request, res: Response) => {
+  app.post('/api/admin/login', (req: Request, res: Response) => {
     const clientIp = req.ip || 'unknown';
     const now = Date.now();
     const record = unlockAttempts.get(clientIp);
     if (record && record.resetAt > now && record.count >= 8) {
-      res.status(429).json({ error: 'Too many failed password attempts. Please wait 5 minutes.' });
+      res
+        .status(429)
+        .json({ error: 'Too many failed login attempts. Please wait 5 minutes.' });
       return;
     }
 
+    const rawUsername = typeof req.body?.username === 'string' ? req.body.username.trim() : '';
     const passcode = typeof req.body?.passcode === 'string' ? req.body.passcode : '';
+    const envUsername = (process.env.ADMIN_USERNAME || '').trim();
     const envPasscode = (process.env.ADMIN_PASSCODE || '').trim();
 
-    if (!envPasscode && !claimedPasscodeRecord) {
-      res.status(400).json({ error: 'No admin password configured yet.' });
+    if (!(envUsername && envPasscode) && !claimedAdminRecord) {
+      res.status(400).json({ error: 'Admin Log credentials have not been set up yet.' });
       return;
     }
 
-    const ok = envPasscode
-      ? timingSafeTextEqual(passcode, envPasscode)
-      : claimedPasscodeRecord
-        ? verifyHash(passcode, claimedPasscodeRecord)
-        : false;
+    let ok = false;
+    let resolvedUsername = rawUsername;
+
+    if (envUsername && envPasscode) {
+      const userMatch = timingSafeTextEqual(
+        rawUsername.toLowerCase(),
+        envUsername.toLowerCase()
+      );
+      const passMatch = timingSafeTextEqual(passcode, envPasscode);
+      ok = userMatch && passMatch;
+      resolvedUsername = envUsername;
+    } else if (claimedAdminRecord) {
+      const userMatch = timingSafeTextEqual(
+        rawUsername.toLowerCase(),
+        claimedAdminRecord.usernameNormalized
+      );
+      const passMatch = envPasscode
+        ? timingSafeTextEqual(passcode, envPasscode)
+        : verifyHash(passcode, claimedAdminRecord);
+      ok = userMatch && passMatch;
+      resolvedUsername = claimedAdminRecord.usernameDisplay;
+    }
 
     if (!ok) {
       const nextCount = record && record.resetAt > now ? record.count + 1 : 1;
@@ -278,41 +519,87 @@ async function startServer() {
         count: nextCount,
         resetAt: record && record.resetAt > now ? record.resetAt : now + 5 * 60 * 1000
       });
-      res.status(401).json({ error: 'Incorrect Admin Portal password.' });
+      res.status(401).json({ error: 'Invalid username or password.' });
       return;
     }
 
     unlockAttempts.delete(clientIp);
-    const { token, expiresAt } = signPortalToken();
-    res.status(200).json({ token, expiresAt });
+    const { token, expiresAt } = signPortalToken(resolvedUsername);
+    res.status(200).json({ token, expiresAt, username: resolvedUsername });
   });
 
-  app.post('/api/admin/change-passcode', (req: Request, res: Response) => {
+  app.post('/api/admin/change-credentials', (req: Request, res: Response) => {
     if (!verifyPortalToken(req.headers.authorization || '')) {
-      res.status(403).json({ error: 'Valid portal unlock session required.' });
+      res.status(403).json({ error: 'Valid Admin Log session required.' });
       return;
     }
+    const envUsername = (process.env.ADMIN_USERNAME || '').trim();
     const envPasscode = (process.env.ADMIN_PASSCODE || '').trim();
-    if (envPasscode) {
+    if (envUsername && envPasscode) {
       res.status(400).json({
-        error: 'Password is managed via ADMIN_PASSCODE in Settings -> Secrets.'
+        error:
+          'Credentials are permanently managed via ADMIN_USERNAME and ADMIN_PASSCODE in Settings -> Secrets.'
       });
       return;
     }
-    const currentPasscode = typeof req.body?.currentPasscode === 'string' ? req.body.currentPasscode : '';
-    const newPasscode = typeof req.body?.newPasscode === 'string' ? req.body.newPasscode : '';
 
-    if (!claimedPasscodeRecord || !verifyHash(currentPasscode, claimedPasscodeRecord)) {
-      res.status(401).json({ error: 'Current password is incorrect.' });
+    const currentUsername =
+      typeof req.body?.currentUsername === 'string' ? req.body.currentUsername.trim() : '';
+    const currentPasscode =
+      typeof req.body?.currentPasscode === 'string' ? req.body.currentPasscode : '';
+    const newUsername =
+      typeof req.body?.newUsername === 'string' ? req.body.newUsername.trim() : '';
+    const newPasscode =
+      typeof req.body?.newPasscode === 'string' ? req.body.newPasscode : '';
+
+    if (!claimedAdminRecord) {
+      res.status(400).json({ error: 'No local credentials set.' });
       return;
     }
-    if (newPasscode.length < 8 || newPasscode.length > 128) {
-      res.status(400).json({ error: 'New password must be between 8 and 128 characters.' });
+
+    const userMatch = timingSafeTextEqual(
+      currentUsername.toLowerCase(),
+      claimedAdminRecord.usernameNormalized
+    );
+    const passMatch = envPasscode
+      ? timingSafeTextEqual(currentPasscode, envPasscode)
+      : verifyHash(currentPasscode, claimedAdminRecord);
+
+    if (!userMatch || !passMatch) {
+      res.status(401).json({ error: 'Current username or password is incorrect.' });
       return;
     }
-    claimedPasscodeRecord = hashPasscode(newPasscode);
-    const { token, expiresAt } = signPortalToken();
-    res.status(200).json({ token, expiresAt });
+
+    const targetUsername = newUsername || claimedAdminRecord.usernameDisplay;
+    if (targetUsername.length < 3 || targetUsername.length > 60) {
+      res.status(400).json({ error: 'Username must be between 3 and 60 characters.' });
+      return;
+    }
+
+    let nextSalt = claimedAdminRecord.salt;
+    let nextHash = claimedAdminRecord.hash;
+    if (!envPasscode && newPasscode) {
+      if (newPasscode.length < 8 || newPasscode.length > 128) {
+        res.status(400).json({ error: 'New password must be between 8 and 128 characters.' });
+        return;
+      }
+      const hashed = hashPasscode(newPasscode);
+      nextSalt = hashed.salt;
+      nextHash = hashed.hash;
+    }
+
+    claimedAdminRecord = {
+      usernameNormalized: targetUsername.toLowerCase(),
+      usernameDisplay: targetUsername,
+      salt: nextSalt,
+      hash: nextHash
+    };
+    const { token, expiresAt } = signPortalToken(claimedAdminRecord.usernameDisplay);
+    res.status(200).json({
+      token,
+      expiresAt,
+      username: claimedAdminRecord.usernameDisplay
+    });
   });
 
   app.post('/api/enquiries/notify', async (req: Request, res: Response) => {

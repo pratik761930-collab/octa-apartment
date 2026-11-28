@@ -40,7 +40,11 @@ export function detectMediaKind(fileType: string, fileName: string): UploadedMed
   return 'other';
 }
 
-export async function uploadAnyFile(file: File, folder = 'library'): Promise<UploadResult> {
+export async function uploadAnyFile(
+  file: File,
+  folder = 'library',
+  portalToken?: string | null
+): Promise<UploadResult> {
   const mediaKind = detectMediaKind(file.type, file.name);
   const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_');
 
@@ -56,52 +60,57 @@ export async function uploadAnyFile(file: File, folder = 'library'): Promise<Upl
     }
   }
 
-  // Primary: Persistent Firebase Storage
-  try {
-    const storagePath = `${folder}/${Date.now()}-${safeName}`;
-    const storageRef = ref(storage, storagePath);
-    await uploadBytes(storageRef, uploadPayload, { contentType });
-    const url = await getDownloadURL(storageRef);
-    return {
-      url,
-      storagePath,
-      storageProvider: 'firebase',
-      fileName: file.name,
-      fileType: contentType,
-      mediaKind,
-      sizeBytes: uploadPayload.size
-    };
-  } catch {
-    // Fallback: Authenticated App Server Upload (useful if Firebase Storage bucket isn't enabled yet)
-    const token = await auth.currentUser?.getIdToken();
-    if (!token) {
-      throw new Error('Authentication required for file upload.');
+  // Primary: Persistent Firebase Storage (when signed into Firebase owner account)
+  if (auth.currentUser) {
+    try {
+      const storagePath = `${folder}/${Date.now()}-${safeName}`;
+      const storageRef = ref(storage, storagePath);
+      await uploadBytes(storageRef, uploadPayload, { contentType });
+      const url = await getDownloadURL(storageRef);
+      return {
+        url,
+        storagePath,
+        storageProvider: 'firebase',
+        fileName: file.name,
+        fileType: contentType,
+        mediaKind,
+        sizeBytes: uploadPayload.size
+      };
+    } catch {
+      // Fall through to authenticated server upload
     }
-
-    const resp = await fetch('/api/uploads', {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${token}`,
-        'Content-Type': contentType,
-        'X-File-Name': safeName
-      },
-      body: uploadPayload
-    });
-
-    if (!resp.ok) {
-      const errBody = (await resp.json().catch(() => ({}))) as { error?: string };
-      throw new Error(errBody.error || 'Upload failed on both Firebase Storage and app server.');
-    }
-
-    const data = (await resp.json()) as { url: string; storagePath: string };
-    return {
-      url: data.url,
-      storagePath: data.storagePath,
-      storageProvider: 'server',
-      fileName: file.name,
-      fileType: contentType,
-      mediaKind,
-      sizeBytes: uploadPayload.size
-    };
   }
+
+  // Fallback / Direct Admin Log Upload: Authenticated App Server Upload
+  const firebaseToken = await auth.currentUser?.getIdToken().catch(() => null);
+  const bearerToken = firebaseToken || portalToken || '';
+  if (!bearerToken) {
+    throw new Error('Admin Log sign-in required for file upload.');
+  }
+
+  const resp = await fetch('/api/uploads', {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${bearerToken}`,
+      'Content-Type': contentType,
+      'X-File-Name': safeName
+    },
+    body: uploadPayload
+  });
+
+  if (!resp.ok) {
+    const errBody = (await resp.json().catch(() => ({}))) as { error?: string };
+    throw new Error(errBody.error || 'Upload failed on both Firebase Storage and app server.');
+  }
+
+  const data = (await resp.json()) as { url: string; storagePath: string };
+  return {
+    url: data.url,
+    storagePath: data.storagePath,
+    storageProvider: 'server',
+    fileName: file.name,
+    fileType: contentType,
+    mediaKind,
+    sizeBytes: uploadPayload.size
+  };
 }

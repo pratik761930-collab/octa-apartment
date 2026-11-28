@@ -286,14 +286,14 @@ export default function AvailableFlats({ onSelectFlatForEnquiry }: AvailableFlat
                       >
                         {flat.availabilityStatus === 'Rented'
                           ? 'Currently Rented'
-                          : 'Enquire Now'}
+                          : content.flatEnquireCtaLabel || 'Enquire Now'}
                       </button>
                       <button
                         type="button"
                         onClick={() => openModal(flat)}
                         className="px-4 py-2.5 rounded-lg border border-[#E4DDD3] hover:border-[#1C1E1C] text-xs font-medium text-[#1C1E1C] whitespace-nowrap transition-colors cursor-pointer"
                       >
-                        View Photos
+                        {content.flatViewPhotosLabel || 'View Photos'}
                       </button>
                     </div>
                   </div>

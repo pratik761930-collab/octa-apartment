@@ -54,9 +54,9 @@ service cloud.firestore {
           'aboutHeadline', 'aboutDescription', 'totalFloors', 'totalApartments',
           'unitsOpenDisplay', 'paymentModel', 'environmentNote', 'availableApps',
           'leasingWhatsApp', 'leasingPhoneDisplay', 'heroImageUrl', 'aboutImageUrl',
-          'mapEmbedUrl', 'mapShareUrl', 'themeAccent', 'siteContent',
-          'sectionVisibility', 'customSections',
-          'commitments', 'nearbyPlaces', 'amenities', 'updatedAt'
+          'brandLogoUrl', 'visitHours', 'mapEmbedUrl', 'mapShareUrl',
+          'themeAccent', 'siteContent', 'sectionVisibility', 'customSections',
+          'faqs', 'commitments', 'nearbyPlaces', 'amenities', 'updatedAt'
         ])
         && validStr(data.buildingName, 2, 120)
         && (!('tagline' in data) || validStr(data.tagline, 0, 120))
@@ -74,12 +74,15 @@ service cloud.firestore {
         && (!('leasingPhoneDisplay' in data) || validStr(data.leasingPhoneDisplay, 0, 60))
         && (!('heroImageUrl' in data) || validStr(data.heroImageUrl, 0, 1000))
         && (!('aboutImageUrl' in data) || validStr(data.aboutImageUrl, 0, 1000))
+        && (!('brandLogoUrl' in data) || validStr(data.brandLogoUrl, 0, 1000))
+        && (!('visitHours' in data) || validStr(data.visitHours, 0, 120))
         && (!('mapEmbedUrl' in data) || validStr(data.mapEmbedUrl, 0, 1000))
         && (!('mapShareUrl' in data) || validStr(data.mapShareUrl, 0, 1000))
         && (!('themeAccent' in data) || validStr(data.themeAccent, 0, 30))
-        && (!('siteContent' in data) || (data.siteContent is map && data.siteContent.keys().size() <= 40))
-        && (!('sectionVisibility' in data) || (data.sectionVisibility is map && data.sectionVisibility.keys().size() <= 15))
+        && (!('siteContent' in data) || (data.siteContent is map && data.siteContent.keys().size() <= 60))
+        && (!('sectionVisibility' in data) || (data.sectionVisibility is map && data.sectionVisibility.keys().size() <= 20))
         && (!('customSections' in data) || (data.customSections is list && data.customSections.size() <= 12))
+        && (!('faqs' in data) || (data.faqs is list && data.faqs.size() <= 20))
         && (!('commitments' in data) || (data.commitments is list && data.commitments.size() <= 10))
         && (!('nearbyPlaces' in data) || (data.nearbyPlaces is list && data.nearbyPlaces.size() <= 12))
         && (!('amenities' in data) || (data.amenities is list && data.amenities.size() <= 24));

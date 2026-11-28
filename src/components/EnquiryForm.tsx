@@ -216,7 +216,7 @@ export default function EnquiryForm({ preselectedFlat }: EnquiryFormProps) {
                 <CheckCircle2 className="w-8 h-8" />
               </div>
               <h3 className="font-serif text-3xl text-[#1C1E1C]">
-                Enquiry Submitted Successfully
+                {content.contactSuccessTitle}
               </h3>
               <p className="text-[#4F524F] max-w-lg mx-auto text-sm sm:text-base">
                 Thank you, <strong>{submittedData.fullName}</strong>. Your enquiry for{' '}
@@ -438,7 +438,10 @@ export default function EnquiryForm({ preselectedFlat }: EnquiryFormProps) {
               <div className="flex flex-col sm:flex-row items-center justify-between gap-4 pt-2">
                 <p className="text-xs text-[#4F524F] flex items-center gap-1.5">
                   <Calendar className="w-4 h-4 text-[#B68D40]" />
-                  <span>Direct communication with the property owner.</span>
+                  <span>
+                    {content.contactOwnerNote}
+                    {building.visitHours ? ` (${building.visitHours})` : ''}
+                  </span>
                 </p>
 
                 <button
@@ -447,7 +450,11 @@ export default function EnquiryForm({ preselectedFlat }: EnquiryFormProps) {
                   className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-7 py-3.5 rounded-lg bg-[#1C1E1C] hover:bg-[#B68D40] text-white font-medium text-sm transition-colors disabled:opacity-60 cursor-pointer"
                 >
                   <Send className="w-4 h-4" />
-                  <span>{submitting ? 'Submitting...' : 'Submit Enquiry'}</span>
+                  <span>
+                    {submitting
+                      ? 'Submitting...'
+                      : content.contactSubmitLabel || 'Submit Enquiry'}
+                  </span>
                 </button>
               </div>
             </form>

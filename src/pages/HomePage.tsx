@@ -8,6 +8,7 @@ import PhotoGallery from '../components/PhotoGallery';
 import PublicUploadsSection from '../components/PublicUploadsSection';
 import CustomSections from '../components/CustomSections';
 import LocationSection from '../components/LocationSection';
+import FaqSection from '../components/FaqSection';
 import EnquiryForm from '../components/EnquiryForm';
 import Footer from '../components/Footer';
 import WhatsAppFloat from '../components/WhatsAppFloat';
@@ -43,6 +44,7 @@ export default function HomePage() {
         {visibility.uploads && <PublicUploadsSection />}
         <CustomSections />
         {visibility.location && <LocationSection />}
+        {visibility.faqs && <FaqSection />}
         {visibility.contact && <EnquiryForm preselectedFlat={selectedFlat} />}
       </main>
       <Footer />

@@ -15,6 +15,11 @@ export interface AmenityItem {
   enabled: boolean;
 }
 
+export interface FaqItem {
+  question: string;
+  answer: string;
+}
+
 export interface CustomSectionItem {
   id: string;
   eyebrow: string;
@@ -34,10 +39,12 @@ export interface SectionVisibility {
   gallery: boolean;
   uploads: boolean;
   location: boolean;
+  faqs: boolean;
   contact: boolean;
 }
 
 export interface SiteContentConfig {
+  pageTitle: string;
   announcementEnabled: boolean;
   announcementText: string;
   announcementLinkText: string;
@@ -46,6 +53,7 @@ export interface SiteContentConfig {
   navFlatsLabel: string;
   navGalleryLabel: string;
   navLocationLabel: string;
+  navAdminLogLabel: string;
   navCtaLabel: string;
   heroHeadline: string;
   heroSubtitle: string;
@@ -63,6 +71,8 @@ export interface SiteContentConfig {
   flatsEyebrow: string;
   flatsHeading: string;
   flatsSubtitle: string;
+  flatEnquireCtaLabel: string;
+  flatViewPhotosLabel: string;
   amenitiesEyebrow: string;
   amenitiesHeading: string;
   amenitiesSubtitle: string;
@@ -74,9 +84,15 @@ export interface SiteContentConfig {
   locationEyebrow: string;
   locationHeading: string;
   mapShareLabel: string;
+  faqEyebrow: string;
+  faqHeading: string;
+  faqSubtitle: string;
   contactEyebrow: string;
   contactHeading: string;
   contactSubtitle: string;
+  contactSubmitLabel: string;
+  contactOwnerNote: string;
+  contactSuccessTitle: string;
   whatsappButtonLabel: string;
   whatsappMessage: string;
   footerNote: string;
@@ -102,12 +118,15 @@ export interface BuildingProfile {
   leasingPhoneDisplay: string;
   heroImageUrl: string;
   aboutImageUrl?: string;
+  brandLogoUrl?: string;
+  visitHours?: string;
   mapEmbedUrl: string;
   mapShareUrl?: string;
   themeAccent?: ThemeAccentPreset;
   siteContent?: Partial<SiteContentConfig>;
   sectionVisibility?: Partial<SectionVisibility>;
   customSections?: CustomSectionItem[];
+  faqs?: FaqItem[];
   commitments: CommitmentItem[];
   nearbyPlaces: NearbyPlace[];
   amenities: AmenityItem[];
