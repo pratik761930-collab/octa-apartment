@@ -2107,7 +2107,7 @@ export default function AdminDashboard() {
             onAddToGallery={async (item) => {
               if (!portalToken) return;
               const basePhoto = {
-                category: 'Building Exterior' as GalleryCategory,
+                category: 'Common Areas' as GalleryCategory,
                 caption: item.title.slice(0, 160),
                 url: item.url,
                 storagePath: '',

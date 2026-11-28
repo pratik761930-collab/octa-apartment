@@ -10,7 +10,9 @@ import type {
   ThemeAccentPreset
 } from '../types/property';
 
-export const HERO_EXTERIOR_IMAGE = '/src/assets/images/hero_apartment_exterior_1795866905453.jpg';
+export const BRAND_LOGO_IMAGE = '/assets/aistudio/octa_apartment_logo_f2de9aac.jpeg';
+export const HERO_EXTERIOR_IMAGE = '/assets/aistudio/octa_apartment_hero_img_01d546af.jpeg';
+export const ABOUT_US_IMAGE = '/assets/aistudio/octa_apartment_1ab146e5.jpeg';
 export const LIVING_ROOM_IMAGE = '/src/assets/images/flat_living_room_1795866905356.jpg';
 export const MASTER_BEDROOM_IMAGE = '/src/assets/images/flat_master_bedroom_1795866905755.jpg';
 export const MODULAR_KITCHEN_IMAGE = '/src/assets/images/flat_modular_kitchen_1795866905672.jpg';
@@ -145,7 +147,6 @@ export const DEFAULT_FAQS: FaqItem[] = [
 ];
 
 export const GALLERY_CATEGORIES: GalleryCategory[] = [
-  'Building Exterior',
   'Living Rooms',
   'Bedrooms',
   'Kitchens',
@@ -212,8 +213,8 @@ export const DEFAULT_BUILDING: BuildingProfile = {
   leasingWhatsApp: '917250663886',
   leasingPhoneDisplay: '+91 72506 63886',
   heroImageUrl: HERO_EXTERIOR_IMAGE,
-  aboutImageUrl: ENTRANCE_LOBBY_IMAGE,
-  brandLogoUrl: '',
+  aboutImageUrl: ABOUT_US_IMAGE,
+  brandLogoUrl: BRAND_LOGO_IMAGE,
   visitHours: '9:00 AM – 7:00 PM Daily · Direct Owner Visits',
   mapEmbedUrl:
     'https://www.google.com/maps?q=OCTA+APARTMENT,+Bypass+Road,+Simraha,+Saharsa+852202&output=embed',
@@ -268,6 +269,12 @@ export const DEFAULT_BUILDING: BuildingProfile = {
   amenities: DEFAULT_AMENITIES
 };
 
+export const HALL_INTERIOR_IMAGE = '/assets/aistudio/hall_bab70288.jpeg';
+export const ROOM_INTERIOR_IMAGE = '/assets/aistudio/room_daaa73d2.jpeg';
+export const KITCHEN_INTERIOR_IMAGE = '/assets/aistudio/kitchen_9851e8ea.jpeg';
+export const WASHROOM_INTERIOR_IMAGE = '/assets/aistudio/washroom__1b3fc334.jpeg';
+export const EXIT_GATE_INTERIOR_IMAGE = '/assets/aistudio/exit_gate_flat_f88539e9.jpeg';
+
 export const SAMPLE_FLATS_TEMPLATE: Omit<FlatListing, 'id'>[] = [
   {
     flatNumber: '901',
@@ -283,7 +290,13 @@ export const SAMPLE_FLATS_TEMPLATE: Omit<FlatListing, 'id'>[] = [
     availabilityStatus: 'Available',
     description:
       'Spacious 2.5 BHK flat featuring 2 big bedrooms and 2 bathrooms on the 1st floor, semi-furnished with monthly rent payment.',
-    photos: [LIVING_ROOM_IMAGE, MASTER_BEDROOM_IMAGE, MODULAR_KITCHEN_IMAGE]
+    photos: [
+      HALL_INTERIOR_IMAGE,
+      ROOM_INTERIOR_IMAGE,
+      KITCHEN_INTERIOR_IMAGE,
+      WASHROOM_INTERIOR_IMAGE,
+      EXIT_GATE_INTERIOR_IMAGE
+    ]
   },
   {
     flatNumber: 'Unit 02',
@@ -299,45 +312,39 @@ export const SAMPLE_FLATS_TEMPLATE: Omit<FlatListing, 'id'>[] = [
     availabilityStatus: 'Available',
     description:
       'Second available unit at OCTA APARTMENT. Contact the owner directly for layout details, monthly rent, and visit scheduling.',
-    photos: [BALCONY_LOUNGE_IMAGE, LIVING_ROOM_IMAGE]
+    photos: [BALCONY_LOUNGE_IMAGE, HALL_INTERIOR_IMAGE]
   }
 ];
 
 export const DEFAULT_GALLERY_PLACEHOLDERS: GalleryPhoto[] = [
   {
-    id: 'sample-exterior',
-    category: 'Building Exterior',
-    caption: 'OCTA APARTMENT exterior view',
-    url: HERO_EXTERIOR_IMAGE
-  },
-  {
-    id: 'sample-living',
+    id: 'octa-hall',
     category: 'Living Rooms',
-    caption: 'Spacious living room interior',
-    url: LIVING_ROOM_IMAGE
+    caption: 'Spacious living hall with marble-finish flooring & false ceiling',
+    url: HALL_INTERIOR_IMAGE
   },
   {
-    id: 'sample-bedroom',
+    id: 'octa-room',
     category: 'Bedrooms',
-    caption: 'Large bedroom with natural daylight',
-    url: MASTER_BEDROOM_IMAGE
+    caption: 'Bright bedroom with recessed ceiling lighting & wooden window',
+    url: ROOM_INTERIOR_IMAGE
   },
   {
-    id: 'sample-kitchen',
+    id: 'octa-kitchen',
     category: 'Kitchens',
-    caption: 'Functional modern kitchen',
-    url: MODULAR_KITCHEN_IMAGE
+    caption: 'Granite counter kitchen with sink & wooden ventilation window',
+    url: KITCHEN_INTERIOR_IMAGE
   },
   {
-    id: 'sample-balcony',
-    category: 'Balconies',
-    caption: 'Private ventilated balcony',
-    url: BALCONY_LOUNGE_IMAGE
+    id: 'octa-washroom',
+    category: 'Bathrooms',
+    caption: 'Pedestal washbasin & tiled bathroom entrance',
+    url: WASHROOM_INTERIOR_IMAGE
   },
   {
-    id: 'sample-lobby',
+    id: 'octa-exit-gate',
     category: 'Common Areas',
-    caption: 'Building entrance and common area',
-    url: ENTRANCE_LOBBY_IMAGE
+    caption: 'Solid wood flat entrance door & common passage',
+    url: EXIT_GATE_INTERIOR_IMAGE
   }
 ];

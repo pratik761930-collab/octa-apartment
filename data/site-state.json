@@ -1,0 +1,270 @@
+{
+  "building": {
+    "buildingName": "OCTA APARTMENT",
+    "tagline": "5 Floor Residential Building · Saharsa",
+    "locationShort": "Bypass Road, Simraha, Saharsa 852202",
+    "fullAddress": "OCTA APARTMENT, Bypass Road, Simraha, Saharsa, Bihar 852202",
+    "aboutHeadline": "More Than Just a Place to Live — A Place to Belong.",
+    "aboutDescription": "We believe that a home is more than four walls; it is where comfort meets convenience, where everyday moments become lasting memories, and where you feel truly at ease.\n\nOur residential property is designed to offer a comfortable, welcoming and peaceful living experience. With thoughtfully maintained spaces, essential amenities and a convenient location, we aim to make everyday life easier for our residents.\n\nWhether you are a family looking for a place to settle, a working professional seeking convenience, or someone searching for a comfortable new beginning, we want to help you find a place that feels like home.\n\nYour comfort matters. Your home starts here. We look forward to welcoming you.",
+    "totalFloors": "5 Floor Building",
+    "totalApartments": "08 Residences",
+    "unitsOpenDisplay": "02 Available",
+    "paymentModel": "Monthly Paying · Direct Lease",
+    "environmentNote": "A welcoming residential atmosphere designed for families and working professionals seeking comfort and peace of mind.",
+    "availableApps": "Blinkit, Zomato, JioMart, Omsent, Flipkart Minutes",
+    "leasingWhatsApp": "917250663886",
+    "leasingPhoneDisplay": "+91 72506 63886",
+    "heroImageUrl": "/assets/aistudio/octa_apartment_hero_img_01d546af.jpeg",
+    "aboutImageUrl": "/assets/aistudio/octa_apartment_1ab146e5.jpeg",
+    "brandLogoUrl": "/assets/aistudio/octa_apartment_logo_f2de9aac.jpeg",
+    "visitHours": "9:00 AM – 7:00 PM Daily · Direct Owner Visits",
+    "mapEmbedUrl": "https://www.google.com/maps?q=OCTA+APARTMENT,+Bypass+Road,+Simraha,+Saharsa+852202&output=embed",
+    "mapShareUrl": "https://share.google/SiAExYkhQvwvIbYkg",
+    "themeAccent": "gold",
+    "siteContent": {
+      "pageTitle": "OCTA APARTMENT | Residential Flats for Rent in Saharsa",
+      "announcementEnabled": false,
+      "announcementText": "Flat 901 (2.5 BHK) is open now for direct monthly lease.",
+      "announcementLinkText": "Enquire Now",
+      "announcementLinkHref": "#contact",
+      "navAboutLabel": "About",
+      "navFlatsLabel": "Flats",
+      "navGalleryLabel": "Gallery",
+      "navLocationLabel": "Location",
+      "navAdminLogLabel": "Admin Log",
+      "navCtaLabel": "Schedule Visit",
+      "heroHeadline": "Find Your Next Home With Us.",
+      "heroSubtitle": "Comfortable living, thoughtfully designed for you.",
+      "heroPrimaryCtaLabel": "Explore Available Flats",
+      "heroSecondaryCtaLabel": "Contact Us",
+      "factLabel1": "Building Height",
+      "factLabel2": "Total Residences",
+      "factLabel3": "Units Open Now",
+      "factLabel4": "Rent Schedule",
+      "aboutEyebrow": "About Us",
+      "commitmentsHeading": "Our Commitment",
+      "environmentHeading": "Residential Environment",
+      "locationCardHeading": "Building Location",
+      "nearbyHeading": "Nearby Conveniences & Delivery Apps",
+      "flatsEyebrow": "Residences",
+      "flatsHeading": "Available Flats for Rent",
+      "flatsSubtitle": "Monthly rental homes at OCTA APARTMENT with transparent terms and direct owner communication.",
+      "flatEnquireCtaLabel": "Enquire Now",
+      "flatViewPhotosLabel": "View Photos",
+      "amenitiesEyebrow": "Building Facilities",
+      "amenitiesHeading": "Amenities & Everyday Comforts",
+      "amenitiesSubtitle": "Essential facilities and local conveniences available to residents at OCTA APARTMENT.",
+      "galleryEyebrow": "Visual Tour",
+      "galleryHeading": "Property Photo Gallery",
+      "uploadsEyebrow": "Downloads & Media",
+      "uploadsHeading": "Documents, Brochures & Videos",
+      "uploadsSubtitle": "Download floor plans, rental details, or watch property media shared by the building owner.",
+      "locationEyebrow": "Location & Connectivity",
+      "locationHeading": "Well-Connected Neighbourhood",
+      "mapShareLabel": "Open Location on Google Maps",
+      "faqEyebrow": "Lease & Living Guide",
+      "faqHeading": "Frequently Asked Questions",
+      "faqSubtitle": "Helpful answers about monthly rent, direct owner visits, utilities, and nearby connectivity.",
+      "contactEyebrow": "Direct Owner Contact",
+      "contactHeading": "Enquire or Schedule a Visit",
+      "contactSubtitle": "Share your requirements and expected move-in date. The property owner will get in touch directly.",
+      "contactSubmitLabel": "Submit Enquiry",
+      "contactOwnerNote": "Direct communication with the property owner.",
+      "contactSuccessTitle": "Enquiry Submitted Successfully",
+      "whatsappButtonLabel": "WhatsApp Us",
+      "whatsappMessage": "Hello, I found OCTA APARTMENT website and would like to enquire about renting a flat. Please share the available options.",
+      "footerNote": "Direct Residential Leasing."
+    },
+    "sectionVisibility": {
+      "about": true,
+      "flats": true,
+      "amenities": true,
+      "gallery": true,
+      "uploads": true,
+      "location": true,
+      "faqs": true,
+      "contact": true
+    },
+    "customSections": [],
+    "faqs": [
+      {
+        "question": "Is there any brokerage fee to rent a flat at OCTA APARTMENT?",
+        "answer": "No. All rentals at OCTA APARTMENT are handled directly with the building owner with transparent monthly terms and zero brokerage."
+      },
+      {
+        "question": "How is the rent paid and what is included?",
+        "answer": "Rent is paid on a monthly basis. Contact the owner directly on WhatsApp or via the enquiry form to confirm flat availability and utility terms."
+      },
+      {
+        "question": "Who is OCTA APARTMENT best suited for?",
+        "answer": "Our 5-floor residential building with 8 residences is thoughtfully maintained for families and working professionals seeking a peaceful environment."
+      },
+      {
+        "question": "Are schools, hospitals, markets, and transport nearby?",
+        "answer": "Yes — 24-hour bus service runs along Bypass Road, Simraha, with schools, hospitals, Sitaram Chowk / Hatiya Gachi markets, and Blinkit, Zomato, JioMart, Omsent, and Flipkart Minutes delivery nearby."
+      }
+    ],
+    "commitments": [
+      {
+        "title": "Comfortable Living",
+        "description": "Spaces designed for everyday comfort."
+      },
+      {
+        "title": "Trust & Transparency",
+        "description": "Clear rental information and honest communication."
+      },
+      {
+        "title": "Convenience",
+        "description": "Easy access to nearby essential facilities."
+      },
+      {
+        "title": "A Welcoming Environment",
+        "description": "A residential atmosphere where you can feel at home."
+      }
+    ],
+    "nearbyPlaces": [
+      {
+        "category": "Nearby Schools & College",
+        "details": "Bapu Bal Vikas Vidyalaya Saharsa, DAV Public School Saharsa, St. Xavious Public School Saharsa, Buddha Public School Saharsa, B.S. College Saharsa"
+      },
+      {
+        "category": "Nearby Hospitals & Clinics",
+        "details": "Swaraj Hospital Saharsa, Kaushik Hospital (Dr. H.S. Thakur, Dr. Preeti Mishra)"
+      },
+      {
+        "category": "Nearby Markets",
+        "details": "Sitaram Chowk, Islamia Chowk, Bhavishah Chowk, Hatiya Gachi, Saharsa"
+      },
+      {
+        "category": "Public Transport",
+        "details": "24-hour bus service moving through the road"
+      },
+      {
+        "category": "Available Minutes & Delivery Apps",
+        "details": "Blinkit, Zomato, JioMart, Omsent, Flipkart Minutes"
+      }
+    ],
+    "amenities": [
+      {
+        "key": "water",
+        "label": "24/7 Water Supply",
+        "description": "Continuous water availability throughout the building.",
+        "enabled": true
+      },
+      {
+        "key": "power",
+        "label": "Electricity Support",
+        "description": "Reliable power connectivity for everyday residential comfort.",
+        "enabled": true
+      },
+      {
+        "key": "parking",
+        "label": "Resident Parking",
+        "description": "Convenient parking access within the building premises.",
+        "enabled": true
+      },
+      {
+        "key": "balcony",
+        "label": "Open Ventilation & Balconies",
+        "description": "Thoughtfully laid out rooms with natural light and fresh air.",
+        "enabled": true
+      },
+      {
+        "key": "transport",
+        "label": "24-Hour Main Road Bus Access",
+        "description": "Round-the-clock bus transport connectivity right along the road.",
+        "enabled": true
+      },
+      {
+        "key": "delivery",
+        "label": "Instant Minutes Delivery Access",
+        "description": "Serviceable by Blinkit, Zomato, JioMart, Omsent, and Flipkart Minutes.",
+        "enabled": true
+      }
+    ]
+  },
+  "buildingUpdatedAtMs": 1795877500000,
+  "flats": [
+    {
+      "id": "YUc8jW6DEA2unUFb7He2",
+      "carpetAreaSqFt": 0,
+      "securityDeposit": 0,
+      "photos": [
+        "/assets/aistudio/hall_bab70288.jpeg",
+        "/assets/aistudio/room_daaa73d2.jpeg",
+        "/assets/aistudio/kitchen_9851e8ea.jpeg",
+        "/assets/aistudio/washroom__1b3fc334.jpeg",
+        "/assets/aistudio/exit_gate_flat_f88539e9.jpeg"
+      ],
+      "configurationLabel": "2.5 BHK",
+      "furnishingStatus": "Semi-Furnished",
+      "bedrooms": 2,
+      "flatNumber": "901",
+      "description": "Spacious 2.5 BHK flat featuring 2 big bedrooms and 2 bathrooms on the 1st floor, semi-furnished with monthly rent payment.",
+      "availabilityStatus": "Available",
+      "showFlatNumberPublicly": true,
+      "bathrooms": 2,
+      "monthlyRent": 8000,
+      "floorNumber": "1st Floor",
+      "updatedAt": {
+        "type": "firestore/timestamp/1.0",
+        "seconds": 1795869294,
+        "nanoseconds": 903000000
+      },
+      "createdAt": {
+        "type": "firestore/timestamp/1.0",
+        "seconds": 1795869294,
+        "nanoseconds": 903000000
+      }
+    }
+  ],
+  "flatsUpdatedAtMs": 1795878500000,
+  "gallery": [
+    {
+      "id": "octa-hall",
+      "category": "Living Rooms",
+      "caption": "Spacious living hall with marble-finish flooring & false ceiling",
+      "url": "/assets/aistudio/hall_bab70288.jpeg",
+      "storagePath": "",
+      "mediaType": "image",
+      "createdAt": 1795878500001
+    },
+    {
+      "id": "octa-room",
+      "category": "Bedrooms",
+      "caption": "Bright bedroom with recessed ceiling lighting & wooden window",
+      "url": "/assets/aistudio/room_daaa73d2.jpeg",
+      "storagePath": "",
+      "mediaType": "image",
+      "createdAt": 1795878500002
+    },
+    {
+      "id": "octa-kitchen",
+      "category": "Kitchens",
+      "caption": "Granite counter kitchen with sink & wooden ventilation window",
+      "url": "/assets/aistudio/kitchen_9851e8ea.jpeg",
+      "storagePath": "",
+      "mediaType": "image",
+      "createdAt": 1795878500003
+    },
+    {
+      "id": "octa-washroom",
+      "category": "Bathrooms",
+      "caption": "Pedestal washbasin & tiled bathroom entrance",
+      "url": "/assets/aistudio/washroom__1b3fc334.jpeg",
+      "storagePath": "",
+      "mediaType": "image",
+      "createdAt": 1795878500004
+    },
+    {
+      "id": "octa-exit-gate",
+      "category": "Common Areas",
+      "caption": "Solid wood flat entrance door & common passage",
+      "url": "/assets/aistudio/exit_gate_flat_f88539e9.jpeg",
+      "storagePath": "",
+      "mediaType": "image",
+      "createdAt": 1795878500005
+    }
+  ],
+  "galleryUpdatedAtMs": 1795879000000
+}

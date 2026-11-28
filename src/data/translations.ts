@@ -189,7 +189,6 @@ const HI_FAQ_MAP: Record<string, FaqItem> = {
 
 const HI_GALLERY_CAT_MAP: Record<string, string> = {
   All: 'सभी',
-  'Building Exterior': 'भवन का बाहरी दृश्य',
   'Living Rooms': 'लिविंग रूम',
   Bedrooms: 'बेडरूम',
   Kitchens: 'रसोईघर',
@@ -199,7 +198,16 @@ const HI_GALLERY_CAT_MAP: Record<string, string> = {
 };
 
 const HI_GALLERY_CAPTION_MAP: Record<string, string> = {
-  'OCTA APARTMENT exterior view': 'ऑक्टा अपार्टमेंट का बाहरी दृश्य',
+  'Spacious living hall with marble-finish flooring & false ceiling':
+    'मार्बल-फिनिश टाइल और फॉल्स सीलिंग वाला बड़ा लिविंग हॉल',
+  'Bright bedroom with recessed ceiling lighting & wooden window':
+    'रौशन सीलिंग लाइटिंग और लकड़ी की खिड़की वाला बड़ा बेडरूम',
+  'Granite counter kitchen with sink & wooden ventilation window':
+    'ग्रेनाइट काउंटर, सिंक और वेंटिलेशन खिड़की वाला रसोईघर',
+  'Pedestal washbasin & tiled bathroom entrance':
+    'वॉशबेसिन और टाइल फ्लोर वाला बाथरूम प्रवेश क्षेत्र',
+  'Solid wood flat entrance door & common passage':
+    'मजबूत लकड़ी का मुख्य प्रवेश द्वार और कॉमन पैसेज',
   'Spacious living room interior': 'हवादार और बड़ा लिविंग रूम',
   'Large bedroom with natural daylight': 'प्राकृतिक रोशनी वाला बड़ा बेडरूम',
   'Functional modern kitchen': 'सुव्यवस्थित आधुनिक रसोईघर',

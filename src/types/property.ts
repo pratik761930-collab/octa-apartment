@@ -156,7 +156,6 @@ export interface FlatListing {
 }
 
 export type GalleryCategory =
-  | 'Building Exterior'
   | 'Living Rooms'
   | 'Bedrooms'
   | 'Kitchens'

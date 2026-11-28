@@ -19,15 +19,16 @@ export default function Footer() {
 
         <div className="flex flex-col md:flex-row items-center justify-between gap-6">
           <div className="text-center md:text-left">
-            <div className="inline-flex items-center gap-2.5 justify-center md:justify-start">
-              {building.brandLogoUrl && isSafePublicUrl(building.brandLogoUrl) && (
+            <div className="inline-flex items-center gap-3 justify-center md:justify-start">
+              {building.brandLogoUrl && isSafePublicUrl(building.brandLogoUrl) ? (
                 <img
                   src={building.brandLogoUrl}
                   alt={`${bDisplay.buildingName} logo`}
-                  className="w-7 h-7 rounded-md object-cover border border-white/15"
+                  className="h-10 w-auto max-w-[170px] rounded-md object-contain border border-[#B68D40]/40 bg-[#141414] px-1"
                 />
+              ) : (
+                <p className="font-serif text-2xl text-white">{bDisplay.buildingName}</p>
               )}
-              <p className="font-serif text-2xl text-white">{bDisplay.buildingName}</p>
             </div>
             <p className="text-xs text-[#F3EFEA]/65 mt-1">{bDisplay.fullAddress}</p>
             {building.leasingPhoneDisplay && (

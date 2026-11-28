@@ -8,7 +8,7 @@ import {
   translateCommitment,
   translateNearby
 } from '../data/translations';
-import { ENTRANCE_LOBBY_IMAGE } from '../data/defaults';
+import { ABOUT_US_IMAGE } from '../data/defaults';
 import { IndianLotusCrest } from './IndianArchitectureMotif';
 import SafeImage from './SafeImage';
 
@@ -17,7 +17,7 @@ export default function AboutBuilding() {
   const { lang } = useLanguage();
   const content = getLocalizedSiteContent(building, lang);
   const bDisplay = getBuildingDisplayFields(building, lang);
-  const showcaseImage = building.aboutImageUrl || ENTRANCE_LOBBY_IMAGE;
+  const showcaseImage = building.aboutImageUrl || ABOUT_US_IMAGE;
 
   const localizedCommitments = (building.commitments || []).map((c) =>
     translateCommitment(c, lang)
@@ -109,10 +109,10 @@ export default function AboutBuilding() {
 
           {/* Right Architectural Showcase & Neighbourhood */}
           <div className="lg:col-span-6 flex flex-col bg-white border border-[#E4DDD3] rounded-2xl overflow-hidden">
-            <div className="h-64 sm:h-72 overflow-hidden bg-[#F3EFEA] shrink-0">
+            <div className="aspect-video w-full overflow-hidden bg-[#1C1E1C] shrink-0">
               <SafeImage
                 src={showcaseImage}
-                alt={`${bDisplay.buildingName} entrance lobby`}
+                alt={`${bDisplay.buildingName} — About Us`}
                 className="w-full h-full object-cover"
               />
             </div>

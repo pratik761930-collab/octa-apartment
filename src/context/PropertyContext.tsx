@@ -64,6 +64,8 @@ function normalizeBuilding(data?: Partial<BuildingProfile> | null): BuildingProf
     'OCTA APARTMENT, Hatiya Gachi & Sitaram Chowk Main Road, Saharsa, Bihar';
   const legacyMap =
     'https://www.google.com/maps?q=OCTA+APARTMENT,+Saharsa,+Bihar&output=embed';
+  const legacyHero = '/src/assets/images/hero_apartment_exterior_1795866905453.jpg';
+  const legacyAbout = '/src/assets/images/building_entrance_lobby_1795866905731.jpg';
 
   return {
     ...DEFAULT_BUILDING,
@@ -80,6 +82,15 @@ function normalizeBuilding(data?: Partial<BuildingProfile> | null): BuildingProf
       !data.mapEmbedUrl || data.mapEmbedUrl === legacyMap
         ? DEFAULT_BUILDING.mapEmbedUrl
         : data.mapEmbedUrl,
+    heroImageUrl:
+      !data.heroImageUrl || data.heroImageUrl === legacyHero
+        ? DEFAULT_BUILDING.heroImageUrl
+        : data.heroImageUrl,
+    aboutImageUrl:
+      !data.aboutImageUrl || data.aboutImageUrl === legacyAbout
+        ? DEFAULT_BUILDING.aboutImageUrl
+        : data.aboutImageUrl,
+    brandLogoUrl: !data.brandLogoUrl ? DEFAULT_BUILDING.brandLogoUrl : data.brandLogoUrl,
     siteContent: {
       ...DEFAULT_SITE_CONTENT,
       ...(data.siteContent || {})
@@ -250,10 +261,17 @@ export function PropertyProvider({ children }: { children: React.ReactNode }) {
   const gallery = useMemo(() => {
     const fsMax = fsGallery.reduce((max, g) => Math.max(max, toMillis(g.createdAt)), 0);
     const srvTime = serverState.galleryUpdatedAtMs || 0;
-    if (Array.isArray(serverState.gallery) && (fsGallery.length === 0 || srvTime >= fsMax)) {
-      return serverState.gallery.length > 0 ? serverState.gallery : DEFAULT_GALLERY_PLACEHOLDERS;
-    }
-    return fsGallery.length > 0 ? fsGallery : DEFAULT_GALLERY_PLACEHOLDERS;
+    const raw =
+      Array.isArray(serverState.gallery) && (fsGallery.length === 0 || srvTime >= fsMax)
+        ? serverState.gallery.length > 0
+          ? serverState.gallery
+          : DEFAULT_GALLERY_PLACEHOLDERS
+        : fsGallery.length > 0
+          ? fsGallery
+          : DEFAULT_GALLERY_PLACEHOLDERS;
+    return raw.filter(
+      (g) => (g.category as string) !== 'Building Exterior' && g.id !== 'octa-exterior'
+    );
   }, [fsGallery, serverState.gallery, serverState.galleryUpdatedAtMs]);
 
   const hasLiveGallery =

@@ -67,14 +67,15 @@ export default function Navbar() {
             scrolled ? 'text-[#1C1E1C]' : 'text-white'
           }`}
         >
-          {building.brandLogoUrl && isSafePublicUrl(building.brandLogoUrl) && (
+          {building.brandLogoUrl && isSafePublicUrl(building.brandLogoUrl) ? (
             <img
               src={building.brandLogoUrl}
               alt={`${bDisplay.buildingName} logo`}
-              className="w-8 h-8 rounded-lg object-cover border border-white/20 shrink-0"
+              className="h-9 sm:h-10 w-auto max-w-[155px] object-contain rounded-md border border-[#B68D40]/40 bg-[#141414] px-1 shrink-0"
             />
+          ) : (
+            <span>{bDisplay.buildingName}</span>
           )}
-          <span>{bDisplay.buildingName}</span>
         </a>
 
         {/* Zone 2: 5 concise single-line text links */}

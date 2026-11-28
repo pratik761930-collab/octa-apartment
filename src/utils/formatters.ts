@@ -56,7 +56,13 @@ export function formatFileSize(bytes: number): string {
 
 export function isSafeImageUrl(url: string): boolean {
   if (!url) return false;
-  if (url.startsWith('/src/assets/') || url.startsWith('/uploads/')) return true;
+  if (
+    url.startsWith('/assets/') ||
+    url.startsWith('/src/assets/') ||
+    url.startsWith('/uploads/')
+  ) {
+    return true;
+  }
   try {
     const parsed = new URL(url);
     return parsed.protocol === 'https:' || parsed.protocol === 'http:';
